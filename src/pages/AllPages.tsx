@@ -53,6 +53,12 @@ interface AllPagesProps {
   onRefresh: () => Promise<void>;
 }
 
+interface A4Section {
+  heading?: string;
+  headers: string[];
+  rows: string[][];
+}
+
 export const AllPages: React.FC<AllPagesProps> = ({
   page,
   user,
@@ -83,8 +89,8 @@ export const AllPages: React.FC<AllPagesProps> = ({
     title: string;
     subtitle: string;
     summaryRows: Array<{ label: string; value: string }>;
-    tableHeaders: string[];
-    tableRows: string[][];
+    sections: A4Section[];
+    showSignatures?: boolean;
   } | null>(null);
 
   const openA5Slip = (
@@ -101,23 +107,38 @@ export const AllPages: React.FC<AllPagesProps> = ({
     title: string,
     subtitle: string,
     summaryRows: Array<{ label: string; value: string }>,
-    tableHeaders: string[],
-    tableRows: string[][]
+    sections: A4Section[],
+    showSignatures = false
   ) => {
-    setA4ReportData({ title, subtitle, summaryRows, tableHeaders, tableRows });
+    setA4ReportData({
+      title,
+      subtitle,
+      summaryRows,
+      sections,
+      showSignatures,
+    });
     triggerPrint('a4');
   };
 
-  const todayReceiveSum = useMemo(
-    () => receives.filter((r) => r.tx_date === today).reduce((s, r) => s + r.total_amount, 0),
+  const todayReceives = useMemo(
+    () => receives.filter((r) => r.tx_date === today),
     [receives, today]
   );
-  const todayPaymentSum = useMemo(
-    () => payments.filter((p) => p.tx_date === today).reduce((s, p) => s + p.total_amount, 0),
+  const todayPayments = useMemo(
+    () => payments.filter((p) => p.tx_date === today),
     [payments, today]
   );
+
+  const todayReceiveSum = useMemo(
+    () => todayReceives.reduce((s, r) => s + Number(r.total_amount || 0), 0),
+    [todayReceives]
+  );
+  const todayPaymentSum = useMemo(
+    () => todayPayments.reduce((s, p) => s + Number(p.total_amount || 0), 0),
+    [todayPayments]
+  );
   const currentDrawerCash = useMemo(
-    () => outlet.initial_cash + todayReceiveSum - todayPaymentSum,
+    () => Number(outlet.initial_cash || 0) + todayReceiveSum - todayPaymentSum,
     [outlet.initial_cash, todayReceiveSum, todayPaymentSum]
   );
   const todayNetCashFlow = todayReceiveSum - todayPaymentSum;
@@ -125,6 +146,54 @@ export const AllPages: React.FC<AllPagesProps> = ({
     () => tasks.filter((t) => t.status === 'pending').length,
     [tasks]
   );
+
+  // Selected date for EOD Cash Drawer (supports today and previous days)
+  const [eodDate, setEodDate] = useState<string>(today);
+  const isEodToday = eodDate === today;
+
+  const availableEodDates = useMemo(() => {
+    const set = new Set<string>([today]);
+    receives.forEach((r) => r.tx_date && set.add(r.tx_date));
+    payments.forEach((p) => p.tx_date && set.add(p.tx_date));
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [receives, payments, today]);
+
+  const eodReceives = useMemo(
+    () => receives.filter((r) => r.tx_date === eodDate),
+    [receives, eodDate]
+  );
+  const eodPayments = useMemo(
+    () => payments.filter((p) => p.tx_date === eodDate),
+    [payments, eodDate]
+  );
+
+  const eodOpeningCash = useMemo(() => {
+    const priorReceives = receives
+      .filter((r) => r.tx_date < eodDate)
+      .reduce((s, r) => s + Number(r.total_amount || 0), 0);
+    const priorPayments = payments
+      .filter((p) => p.tx_date < eodDate)
+      .reduce((s, p) => s + Number(p.total_amount || 0), 0);
+    return Number(outlet.initial_cash || 0) + priorReceives - priorPayments;
+  }, [outlet.initial_cash, receives, payments, eodDate]);
+
+  const eodReceiveSum = useMemo(
+    () => eodReceives.reduce((s, r) => s + Number(r.total_amount || 0), 0),
+    [eodReceives]
+  );
+  const eodPaymentSum = useMemo(
+    () => eodPayments.reduce((s, p) => s + Number(p.total_amount || 0), 0),
+    [eodPayments]
+  );
+  const eodClosingCash = eodOpeningCash + eodReceiveSum - eodPaymentSum;
+
+  const formatNoteBreakdown = (notes?: NoteCounts) => {
+    if (!notes) return '-';
+    const parts = DENOMINATIONS.filter((d) => Number(notes[d] || 0) > 0).map(
+      (d) => `${d}x${notes[d]} (${formatBDT(Number(notes[d]) * d)})`
+    );
+    return parts.length > 0 ? parts.join(' | ') : '-';
+  };
 
   const [cashTag, setCashTag] = useState<string>(
     page === 'cash_payment' ? CASH_PAYMENT_TAGS[0] : CASH_RECEIVE_TAGS[0]
@@ -250,20 +319,20 @@ export const AllPages: React.FC<AllPagesProps> = ({
   };
 
   const [actualPhysicalCash, setActualPhysicalCash] = useState<string>('');
-  const expectedClosingCash = currentDrawerCash;
   const parsedActual = actualPhysicalCash.trim() === '' ? null : Number(actualPhysicalCash);
   const varianceAmount =
-    parsedActual === null || Number.isNaN(parsedActual)
+    !isEodToday || parsedActual === null || Number.isNaN(parsedActual)
       ? null
-      : parsedActual - expectedClosingCash;
+      : parsedActual - eodClosingCash;
 
   const varianceLabel = useMemo(() => {
+    if (!isEodToday) return 'Historical Day-End Archive';
     if (varianceAmount === null) return 'Not Counted';
     if (Math.abs(varianceAmount) < 0.01) return 'Balanced';
     return varianceAmount > 0
       ? `Excess (+${formatBDT(varianceAmount)})`
       : `Shortage (${formatBDT(varianceAmount)})`;
-  }, [varianceAmount]);
+  }, [isEodToday, varianceAmount]);
 
   const [selectedServiceTab, setSelectedServiceTab] = useState<TodoServiceType>('Clearing Cheque');
   const [customerName, setCustomerName] = useState('');
@@ -580,6 +649,68 @@ export const AllPages: React.FC<AllPagesProps> = ({
     return data;
   };
 
+  const buildEodSections = (): A4Section[] => {
+    const receiveRows =
+      eodReceives.length === 0
+        ? [['-', '-', '-', `No customer cash receive entries on ${eodDate}`, '0', formatBDT(0)]]
+        : eodReceives.map((r, idx) => [
+            `#${idx + 1}`,
+            r.customer_ref || '-',
+            r.quick_tag,
+            `${formatNoteBreakdown(r.notes)}${r.description ? ` — ${r.description}` : ''}`,
+            String(r.total_notes),
+            formatBDT(r.total_amount),
+          ]);
+
+    const paymentRows =
+      eodPayments.length === 0
+        ? [['-', '-', '-', `No customer cash payment entries on ${eodDate}`, '0', formatBDT(0)]]
+        : eodPayments.map((p, idx) => [
+            `#${idx + 1}`,
+            p.customer_ref || '-',
+            p.quick_tag,
+            `${formatNoteBreakdown(p.notes)}${p.description ? ` — ${p.description}` : ''}`,
+            String(p.total_notes),
+            formatBDT(p.total_amount),
+          ]);
+
+    return [
+      {
+        heading: `CUSTOMER CASH RECEIVE DETAILS — ${eodDate} (${eodReceives.length} Entries | Total: ${formatBDT(
+          eodReceiveSum
+        )})`,
+        headers: ['SL', 'Customer Ref / A/C', 'Service Type', 'Denominations & Remarks', 'Notes', 'Receive Amount'],
+        rows: receiveRows,
+      },
+      {
+        heading: `CUSTOMER CASH PAYMENT DETAILS — ${eodDate} (${eodPayments.length} Entries | Total: ${formatBDT(
+          eodPaymentSum
+        )})`,
+        headers: ['SL', 'Customer Ref / A/C', 'Service Type', 'Denominations & Remarks', 'Notes', 'Payment Amount'],
+        rows: paymentRows,
+      },
+    ];
+  };
+
+  const handlePrintEodA4 = () => {
+    openA4Report(
+      'END OF DAY (EOD) CUSTOMER CASH DRAWER STATEMENT',
+      `Statement Date: ${eodDate} | Controlling Branch: ${outlet.controlling_branch || '-'} | Status: ${varianceLabel}`,
+      [
+        { label: 'Opening Cash', value: formatBDT(eodOpeningCash) },
+        { label: 'Total Cash Receive (+)', value: formatBDT(eodReceiveSum) },
+        { label: 'Total Cash Payment (-)', value: formatBDT(eodPaymentSum) },
+        { label: 'End-of-Day Closing Balance', value: formatBDT(eodClosingCash) },
+        ...(isEodToday && parsedActual !== null && !Number.isNaN(parsedActual)
+          ? [{ label: 'Actual Physical Counted', value: formatBDT(parsedActual) }]
+          : []),
+        { label: 'Variance Status', value: varianceLabel },
+      ],
+      buildEodSections(),
+      true
+    );
+  };
+
   return (
     <div style={{ padding: 18 }}>
       {!isSuperAdmin && (
@@ -825,7 +956,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
       {page === 'eod_drawer' && (
         <section className="no-print">
-          <h2>EOD Cash Drawer (Unified Totals)</h2>
+          <h2>EOD Cash Drawer (Date-Wise Customer Receive &amp; Payment Statement)</h2>
           <div
             style={{
               padding: 10,
@@ -836,60 +967,155 @@ export const AllPages: React.FC<AllPagesProps> = ({
               fontSize: 13,
             }}
           >
-            Prior-day cash transactions are locked for editing after day-end. Full EOD reports print on{' '}
-            <strong>A4</strong>.
+            Prior-day cash transactions are locked for editing after day-end, and any previous day can be
+            selected below and printed on <strong>A4</strong>.
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              marginBottom: 14,
+              padding: 10,
+              background: '#ffffff',
+              border: '1px solid #d1d5db',
+              borderRadius: 6,
+              flexWrap: 'wrap',
+            }}
+          >
+            <label style={{ fontWeight: 600 }}>
+              Select EOD Date:{' '}
+              <input
+                type="date"
+                max={today}
+                value={eodDate}
+                onChange={(e) => e.target.value && setEodDate(e.target.value)}
+              />
+            </label>
+            {availableEodDates.slice(0, 7).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setEodDate(d)}
+                style={{
+                  padding: '4px 10px',
+                  fontWeight: eodDate === d ? 700 : 400,
+                  background: eodDate === d ? '#dbeafe' : '#f9fafb',
+                  border: '1px solid #9ca3af',
+                  borderRadius: 4,
+                }}
+              >
+                {d === today ? `Today (${d})` : d}
+              </button>
+            ))}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 14 }}>
             <div>
-              Opening Cash: <strong>{formatBDT(outlet.initial_cash)}</strong>
+              Opening Cash ({eodDate}): <strong>{formatBDT(eodOpeningCash)}</strong>
             </div>
             <div>
-              Total Cash Receive: <strong>{formatBDT(todayReceiveSum)}</strong>
+              Total Cash Receive: <strong>{formatBDT(eodReceiveSum)}</strong>
             </div>
             <div>
-              Total Cash Payment: <strong>{formatBDT(todayPaymentSum)}</strong>
+              Total Cash Payment: <strong>{formatBDT(eodPaymentSum)}</strong>
             </div>
             <div>
-              Expected Closing Cash: <strong>{formatBDT(expectedClosingCash)}</strong>
+              End-of-Day Balance: <strong>{formatBDT(eodClosingCash)}</strong>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-            <label>
-              Actual Physical Cash Counted (BDT):{' '}
-              <input
-                type="number"
-                value={actualPhysicalCash}
-                onChange={(e) => setActualPhysicalCash(e.target.value)}
-              />
-            </label>
-            <span style={{ fontWeight: 700 }}>Status: {varianceLabel}</span>
-            <button
-              type="button"
-              onClick={() =>
-                openA4Report(
-                  'END OF DAY (EOD) CASH DRAWER REPORT',
-                  `Date: ${today} | Variance Status: ${varianceLabel}`,
-                  [
-                    { label: 'Opening Cash', value: formatBDT(outlet.initial_cash) },
-                    { label: 'Total Cash Receive', value: formatBDT(todayReceiveSum) },
-                    { label: 'Total Cash Payment', value: formatBDT(todayPaymentSum) },
-                    { label: 'Expected Closing Cash', value: formatBDT(expectedClosingCash) },
-                    { label: 'Variance Status', value: varianceLabel },
-                  ],
-                  ['Denomination', 'Opening Notes', 'Closing Cash Ref'],
-                  DENOMINATIONS.map((d) => [
-                    `${d} BDT`,
-                    String(outlet.initial_notes[d] ?? 0),
-                    formatBDT(expectedClosingCash),
-                  ])
-                )
-              }
-            >
-              Print A4 EOD Report
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
+            {isEodToday && (
+              <>
+                <label>
+                  Actual Physical Cash Counted (BDT):{' '}
+                  <input
+                    type="number"
+                    value={actualPhysicalCash}
+                    onChange={(e) => setActualPhysicalCash(e.target.value)}
+                  />
+                </label>
+                <span style={{ fontWeight: 700 }}>Status: {varianceLabel}</span>
+              </>
+            )}
+            <button type="button" onClick={handlePrintEodA4}>
+              Print A4 EOD Report ({eodDate})
             </button>
           </div>
+
+          <h3>
+            Customer Cash Receive Details — {eodDate} ({eodReceives.length} Entries)
+          </h3>
+          <table width="100%" cellPadding={8} style={{ borderCollapse: 'collapse', marginBottom: 20, fontSize: 13 }}>
+            <thead>
+              <tr style={{ background: '#f3f4f6', textAlign: 'left' }}>
+                <th>Customer Ref / A/C</th>
+                <th>Service Type</th>
+                <th>Denominations</th>
+                <th>Remarks</th>
+                <th style={{ textAlign: 'right' }}>Notes</th>
+                <th style={{ textAlign: 'right' }}>Receive Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eodReceives.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>No customer cash receive entries on {eodDate}.</td>
+                </tr>
+              ) : (
+                eodReceives.map((r) => (
+                  <tr key={r.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
+                    <td>
+                      <strong>{r.customer_ref || '-'}</strong>
+                    </td>
+                    <td>{r.quick_tag}</td>
+                    <td>{formatNoteBreakdown(r.notes)}</td>
+                    <td>{r.description || '-'}</td>
+                    <td style={{ textAlign: 'right' }}>{r.total_notes}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatBDT(r.total_amount)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+
+          <h3>
+            Customer Cash Payment Details — {eodDate} ({eodPayments.length} Entries)
+          </h3>
+          <table width="100%" cellPadding={8} style={{ borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ background: '#f3f4f6', textAlign: 'left' }}>
+                <th>Customer Ref / A/C</th>
+                <th>Service Type</th>
+                <th>Denominations</th>
+                <th>Remarks</th>
+                <th style={{ textAlign: 'right' }}>Notes</th>
+                <th style={{ textAlign: 'right' }}>Payment Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eodPayments.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>No customer cash payment entries on {eodDate}.</td>
+                </tr>
+              ) : (
+                eodPayments.map((p) => (
+                  <tr key={p.id} style={{ borderBottom: '1px solid #e5e7eb' }}>
+                    <td>
+                      <strong>{p.customer_ref || '-'}</strong>
+                    </td>
+                    <td>{p.quick_tag}</td>
+                    <td>{formatNoteBreakdown(p.notes)}</td>
+                    <td>{p.description || '-'}</td>
+                    <td style={{ textAlign: 'right' }}>{p.total_notes}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatBDT(p.total_amount)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </section>
       )}
 
@@ -1141,15 +1367,26 @@ export const AllPages: React.FC<AllPagesProps> = ({
                   { label: 'Total Net Profit', value: formatBDT(dpsSchedule.totalNetProfit) },
                   { label: 'Maturity Value', value: formatBDT(dpsSchedule.maturityAmount) },
                 ],
-                ['Year', 'Principal So Far', 'Gross Profit', 'AIT Deducted', 'Net Profit', 'Ending Balance'],
-                dpsSchedule.rows.map((r) => [
-                  `Year ${r.year}`,
-                  formatBDT(r.principalSoFar),
-                  formatBDT(r.grossProfit),
-                  formatBDT(r.aitDeducted),
-                  formatBDT(r.netProfit),
-                  formatBDT(r.endingBalance),
-                ])
+                [
+                  {
+                    headers: [
+                      'Year',
+                      'Principal So Far',
+                      'Gross Profit',
+                      'AIT Deducted',
+                      'Net Profit',
+                      'Ending Balance',
+                    ],
+                    rows: dpsSchedule.rows.map((r) => [
+                      `Year ${r.year}`,
+                      formatBDT(r.principalSoFar),
+                      formatBDT(r.grossProfit),
+                      formatBDT(r.aitDeducted),
+                      formatBDT(r.netProfit),
+                      formatBDT(r.endingBalance),
+                    ]),
+                  },
+                ]
               )
             }
           >
@@ -1229,10 +1466,14 @@ export const AllPages: React.FC<AllPagesProps> = ({
                   { label: 'Total Operational Expenses', value: formatBDT(totalExpenses) },
                   { label: 'Net Profit', value: formatBDT(netProfit) },
                 ],
-                ['Type', 'Date', 'Category', 'Amount'],
                 [
-                  ...commissions.map((c) => ['Commission', c.entry_date, c.category, formatBDT(c.amount)]),
-                  ...expenses.map((e) => ['Expense', e.entry_date, e.category, formatBDT(e.amount)]),
+                  {
+                    headers: ['Type', 'Date', 'Category', 'Amount'],
+                    rows: [
+                      ...commissions.map((c) => ['Commission', c.entry_date, c.category, formatBDT(c.amount)]),
+                      ...expenses.map((e) => ['Expense', e.entry_date, e.category, formatBDT(e.amount)]),
+                    ],
+                  },
                 ]
               )
             }
@@ -1620,7 +1861,18 @@ export const AllPages: React.FC<AllPagesProps> = ({
             <div style={{ fontSize: '9.5pt', color: '#374151' }}>{a4ReportData.subtitle}</div>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 12, fontSize: '10pt' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: 8,
+              marginBottom: 12,
+              fontSize: '9.5pt',
+              padding: 8,
+              border: '1px solid #d1d5db',
+              background: '#f9fafb',
+            }}
+          >
             {a4ReportData.summaryRows.map((s) => (
               <div key={s.label}>
                 {s.label}: <strong>{s.value}</strong>
@@ -1628,28 +1880,53 @@ export const AllPages: React.FC<AllPagesProps> = ({
             ))}
           </div>
 
-          <table width="100%" cellPadding={6} style={{ borderCollapse: 'collapse', fontSize: '9.5pt' }}>
-            <thead>
-              <tr style={{ background: '#f3f4f6', textAlign: 'left' }}>
-                {a4ReportData.tableHeaders.map((h) => (
-                  <th key={h} style={{ border: '1px solid #d1d5db' }}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {a4ReportData.tableRows.map((r, idx) => (
-                <tr key={idx}>
-                  {r.map((cell, cIdx) => (
-                    <td key={cIdx} style={{ border: '1px solid #d1d5db' }}>
-                      {cell}
-                    </td>
+          {a4ReportData.sections.map((sec, sIdx) => (
+            <div key={sIdx} style={{ marginBottom: 14 }}>
+              {sec.heading && (
+                <div style={{ fontSize: '10pt', fontWeight: 700, marginBottom: 4 }}>{sec.heading}</div>
+              )}
+              <table width="100%" cellPadding={5} style={{ borderCollapse: 'collapse', fontSize: '9pt' }}>
+                <thead>
+                  <tr style={{ background: '#f3f4f6', textAlign: 'left' }}>
+                    {sec.headers.map((h) => (
+                      <th key={h} style={{ border: '1px solid #d1d5db' }}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sec.rows.map((r, idx) => (
+                    <tr key={idx}>
+                      {r.map((cell, cIdx) => (
+                        <td key={cIdx} style={{ border: '1px solid #d1d5db' }}>
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </tbody>
+              </table>
+            </div>
+          ))}
+
+          {a4ReportData.showSignatures && (
+            <div
+              style={{
+                marginTop: 32,
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: '9.5pt',
+              }}
+            >
+              <div style={{ borderTop: '1px solid #000', paddingTop: 4, width: '36%', textAlign: 'center' }}>
+                Prepared By (Maker / Counter)
+              </div>
+              <div style={{ borderTop: '1px solid #000', paddingTop: 4, width: '36%', textAlign: 'center' }}>
+                Verified By (Editor / Agent)
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
