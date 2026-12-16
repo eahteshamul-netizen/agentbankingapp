@@ -51,13 +51,17 @@ export default function App() {
       return;
     }
 
-    const { data: profileRow } = await supabase
+    const { data: profileRow, error: profileErr } = await supabase
       .from('outlet_users')
       .select('user_id, login_code, full_name, role, outlet_id')
       .eq('user_id', authUser.id)
       .single();
 
-    if (!profileRow) return;
+    if (profileErr || !profileRow) {
+      console.error('Profile fetch error:', profileErr);
+      return;
+    }
+
     setUser(profileRow as SessionUser);
 
     if (profileRow.role === 'super_admin') {
@@ -82,9 +86,12 @@ export default function App() {
       });
 
       const [outletsRes, usersRes] = await Promise.all([
-        supabase.from('outlets').select('*').order('created_at', { ascending: false }),
-        supabase.from('outlet_users').select('*').order('created_at', { ascending: false }),
+        supabase.from('outlets').select('*'),
+        supabase.from('outlet_users').select('*'),
       ]);
+
+      console.log('SA outlets:', outletsRes.data, outletsRes.error);
+      console.log('SA users:', usersRes.data, usersRes.error);
 
       setAllOutlets(
         (outletsRes.data || []).map((o) => ({
