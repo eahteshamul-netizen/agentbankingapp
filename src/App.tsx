@@ -43,9 +43,14 @@ export default function App() {
   const [bookings, setBookings] = useState<LargeWithdrawalRow[]>([]);
 
   const loadWorkspace = useCallback(async () => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const authUser = sessionData.session?.user;
-    if (!authUser) {
+  const { data: profileRow, error: profileError } = await supabase
+      .from('outlet_users')
+      .select('user_id, login_code, full_name, role, outlet_id')
+      .eq('user_id', authUser.id)
+      .single();
+
+    if (profileError || !profileRow) {
+      setAuthError(profileError ? `Profile error: ${profileError.message}` : 'User profile not found in outlet_users.');
       setUser(null);
       return;
     }
