@@ -1,4 +1,4 @@
-/import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   CASH_PAYMENT_TAGS,
@@ -72,7 +72,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const isEditor = user.role === 'editor';
   const isSuperAdmin = user.role === 'super_admin';
 
-  // Shared print state for A5 Slip and A4 Report
   const [a5SlipData, setA5SlipData] = useState<{
     title: string;
     refNo: string;
@@ -109,9 +108,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
     triggerPrint('a4');
   };
 
-  // --------------------------------------------------------------------------
-  // DASHBOARD 3-CARD STRIP + LARGE WITHDRAWAL PRE-BOOKING (NO MONTHLY PROFIT CARD)
-  // --------------------------------------------------------------------------
   const todayReceiveSum = useMemo(
     () => receives.filter((r) => r.tx_date === today).reduce((s, r) => s + r.total_amount, 0),
     [receives, today]
@@ -130,9 +126,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
     [tasks]
   );
 
-  // --------------------------------------------------------------------------
-  // 1 & 2. CASH RECEIVE & CASH PAYMENT STATE
-  // --------------------------------------------------------------------------
   const [cashTag, setCashTag] = useState<string>(
     page === 'cash_payment' ? CASH_PAYMENT_TAGS[0] : CASH_RECEIVE_TAGS[0]
   );
@@ -256,9 +249,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
     await onRefresh();
   };
 
-  // --------------------------------------------------------------------------
-  // 3. EOD CASH DRAWER STATE
-  // --------------------------------------------------------------------------
   const [actualPhysicalCash, setActualPhysicalCash] = useState<string>('');
   const expectedClosingCash = currentDrawerCash;
   const parsedActual = actualPhysicalCash.trim() === '' ? null : Number(actualPhysicalCash);
@@ -275,9 +265,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
       : `Shortage (${formatBDT(varianceAmount)})`;
   }, [varianceAmount]);
 
-  // --------------------------------------------------------------------------
-  // 4. TO DO TASK (13 SERVICE TABS + DYNAMIC FIELDS + FILTER CHIPS)
-  // --------------------------------------------------------------------------
   const [selectedServiceTab, setSelectedServiceTab] = useState<TodoServiceType>('Clearing Cheque');
   const [customerName, setCustomerName] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
@@ -422,9 +409,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
     });
   }, [tasks, taskStatusChip, taskSearch]);
 
-  // --------------------------------------------------------------------------
-  // 5. DPS (YEARLY DISBURSEMENT + PER-YEAR AIT COMPOUNDING), FDR & MONTHLY PROFIT
-  // --------------------------------------------------------------------------
   const [calcTab, setCalcTab] = useState<'dps' | 'fdr' | 'monthly'>('dps');
   const [dpsInstallment, setDpsInstallment] = useState('5000');
   const [dpsYears, setDpsYears] = useState('5');
@@ -485,9 +469,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
     };
   }, [dpsInstallment, dpsYears, dpsGrossRate, dpsAitRate]);
 
-  // --------------------------------------------------------------------------
-  // 6, 7 & 8. COMMISSIONS, EXPENSES & MONTHLY P&L
-  // --------------------------------------------------------------------------
   const [pnlCategory, setPnlCategory] = useState('');
   const [pnlAmount, setPnlAmount] = useState('');
   const [pnlDesc, setPnlDesc] = useState('');
@@ -533,9 +514,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
   );
   const netProfit = totalCommission - totalExpenses;
 
-  // --------------------------------------------------------------------------
-  // 9 & 10. OUTLET PROFILE & SUPER-ADMIN STATE
-  // --------------------------------------------------------------------------
   const [profBankName, setProfBankName] = useState(outlet.bank_name);
   const [profEmail, setProfEmail] = useState(outlet.email_address);
   const [profBranch, setProfBranch] = useState(outlet.controlling_branch);
@@ -604,7 +582,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
   return (
     <div style={{ padding: 18 }}>
-      {/* 3-CARD DAILY DASHBOARD STRIP + LARGE WITHDRAWAL PRE-BOOKING (NO MONTHLY PROFIT CARD) */}
       {!isSuperAdmin && (
         <>
           <div
@@ -644,7 +621,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
             }}
           >
             <strong style={{ fontSize: 13 }}>
-              Large Withdrawal Pre-Booking (Advance Reminder Only — Not in EOD Cash Totals):
+              Large Withdrawal Pre-Booking (Advance Reminder Only - Not in EOD Cash Totals):
             </strong>{' '}
             <span style={{ fontSize: 13, color: '#374151' }}>
               {bookings.length === 0
@@ -708,7 +685,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </div>
       )}
 
-      {/* PAGE 1 & 2: CASH RECEIVE & CASH PAYMENT */}
       {(page === 'cash_receive' || page === 'cash_payment') && (
         <section className="no-print">
           <h2>{page === 'cash_receive' ? 'Cash Receive' : 'Cash Payment'}</h2>
@@ -847,7 +823,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* PAGE 3: EOD CASH DRAWER */}
       {page === 'eod_drawer' && (
         <section className="no-print">
           <h2>EOD Cash Drawer (Unified Totals)</h2>
@@ -918,7 +893,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* PAGE 4: TO DO TASK (13 SERVICE TABS + DYNAMIC FIELDS + FILTER CHIPS) */}
       {page === 'todo_task' && (
         <section className="no-print">
           <h2>To Do Task Queue</h2>
@@ -1091,7 +1065,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* PAGE 5: DPS (YEARLY PROFIT + PER-YEAR AIT COMPOUNDING), FDR & MONTHLY PROFIT */}
       {page === 'calculators' && (
         <section className="no-print">
           <h2>DPS &amp; Deposit Calculators</h2>
@@ -1185,7 +1158,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* PAGES 6 & 7: COMMISSIONS & OPERATIONAL EXPENSES */}
       {(page === 'commissions' || page === 'expenses') && (
         <section className="no-print">
           <h2>{page === 'commissions' ? 'Commission / Income' : 'Operational Expenses'}</h2>
@@ -1238,7 +1210,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* PAGE 8: MONTHLY P&L */}
       {page === 'monthly_pnl' && (
         <section className="no-print">
           <h2>Monthly Profit &amp; Loss Statement</h2>
@@ -1271,7 +1242,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* PAGE 9: OUTLET & USER PROFILE */}
       {page === 'profile' && (
         <section className="no-print">
           <h2>Outlet &amp; User Profile</h2>
@@ -1335,7 +1305,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* PAGE 10: SUPER-ADMIN PROVISIONING & MANAGEMENT */}
       {page === 'super_admin' && isSuperAdmin && (
         <section className="no-print">
           <h2>Super-Admin Provisioning &amp; Management</h2>
@@ -1443,7 +1412,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
             </button>
           </div>
 
-          {/* SELECTED OUTLET / USER SUBSCRIPTION EXTENSION PANEL */}
           {selectedSaOutlet && (
             <div
               style={{
@@ -1507,7 +1475,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
             </div>
           )}
 
-          {/* CREATED OUTLETS & PAIRED USERS TABLE */}
           <h3>Created Outlets &amp; Paired Users ({allOutlets.length} Outlets)</h3>
           <p style={{ fontSize: 13, color: '#4b5563' }}>
             Click any outlet or user row to select it and extend its per-outlet subscription.
@@ -1600,7 +1567,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </section>
       )}
 
-      {/* A5 CUSTOMER RECEIPT / TOKEN SLIP TEMPLATE */}
       {a5SlipData && (
         <div className="print-only-slip">
           <div style={{ textAlign: 'center', borderBottom: '1px solid #000', paddingBottom: 6 }}>
@@ -1643,7 +1609,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
         </div>
       )}
 
-      {/* A4 FULL REPORT TEMPLATE */}
       {a4ReportData && (
         <div className="print-only-report">
           <div style={{ borderBottom: '1.5px solid #000', paddingBottom: 8, marginBottom: 10 }}>
