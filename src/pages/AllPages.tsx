@@ -1,5 +1,4 @@
-// src/pages/AllPages.tsx
-import React, { useMemo, useState } from 'react';
+/import React, { useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   CASH_PAYMENT_TAGS,
@@ -49,6 +48,8 @@ interface AllPagesProps {
   commissions: PnlRow[];
   expenses: PnlRow[];
   bookings: LargeWithdrawalRow[];
+  allOutlets?: OutletProfile[];
+  allUsers?: SessionUser[];
   onRefresh: () => Promise<void>;
 }
 
@@ -63,6 +64,8 @@ export const AllPages: React.FC<AllPagesProps> = ({
   commissions,
   expenses,
   bookings,
+  allOutlets = [],
+  allUsers = [],
   onRefresh,
 }) => {
   const today = todayISO();
@@ -267,7 +270,9 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const varianceLabel = useMemo(() => {
     if (varianceAmount === null) return 'Not Counted';
     if (Math.abs(varianceAmount) < 0.01) return 'Balanced';
-    return varianceAmount > 0 ? `Excess (+${formatBDT(varianceAmount)})` : `Shortage (${formatBDT(varianceAmount)})`;
+    return varianceAmount > 0
+      ? `Excess (+${formatBDT(varianceAmount)})`
+      : `Shortage (${formatBDT(varianceAmount)})`;
   }, [varianceAmount]);
 
   // --------------------------------------------------------------------------
@@ -577,6 +582,8 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const [saEditorPass, setSaEditorPass] = useState('');
   const [saDeleteTarget, setSaDeleteTarget] = useState('');
   const [saDeleteConfirm, setSaDeleteConfirm] = useState('');
+  const [selectedSaOutlet, setSelectedSaOutlet] = useState<OutletProfile | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>('monthly');
 
   const invokeSuperAdmin = async (payload: Record<string, unknown>) => {
     const { data, error } = await supabase.functions.invoke('super-admin-manage', {
@@ -745,7 +752,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
               disabled={!isWritable}
               onClick={() => submitCashTx(page === 'cash_receive' ? 'receive' : 'payment')}
             >
-              Save & Print A5 Slip
+              Save &amp; Print A5 Slip
             </button>
           </div>
 
@@ -859,10 +866,18 @@ export const AllPages: React.FC<AllPagesProps> = ({
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 14 }}>
-            <div>Opening Cash: <strong>{formatBDT(outlet.initial_cash)}</strong></div>
-            <div>Total Cash Receive: <strong>{formatBDT(todayReceiveSum)}</strong></div>
-            <div>Total Cash Payment: <strong>{formatBDT(todayPaymentSum)}</strong></div>
-            <div>Expected Closing Cash: <strong>{formatBDT(expectedClosingCash)}</strong></div>
+            <div>
+              Opening Cash: <strong>{formatBDT(outlet.initial_cash)}</strong>
+            </div>
+            <div>
+              Total Cash Receive: <strong>{formatBDT(todayReceiveSum)}</strong>
+            </div>
+            <div>
+              Total Cash Payment: <strong>{formatBDT(todayPaymentSum)}</strong>
+            </div>
+            <div>
+              Expected Closing Cash: <strong>{formatBDT(expectedClosingCash)}</strong>
+            </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -927,7 +942,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
             ))}
           </div>
 
-          {/* 4 Base Inputs */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 10 }}>
             <input value={selectedServiceTab} readOnly aria-label="Service Type" />
             <input
@@ -947,7 +961,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
             />
           </div>
 
-          {/* Conditional Fields for Clearing Cheque */}
           {selectedServiceTab === 'Clearing Cheque' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 10 }}>
               <input
@@ -974,7 +987,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
             </div>
           )}
 
-          {/* Conditional Field for New Account Open */}
           {selectedServiceTab === 'New Account Open' && (
             <div style={{ marginBottom: 10 }}>
               <input
@@ -987,10 +999,9 @@ export const AllPages: React.FC<AllPagesProps> = ({
           )}
 
           <button type="button" disabled={!isWritable} onClick={() => submitTodoTask()}>
-            Add Task & Print A5 Token
+            Add Task &amp; Print A5 Token
           </button>
 
-          {/* Status Filter Chips & Search */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 18, marginBottom: 10 }}>
             {(['all', 'pending', 'done'] as const).map((chip) => (
               <button
@@ -1083,10 +1094,10 @@ export const AllPages: React.FC<AllPagesProps> = ({
       {/* PAGE 5: DPS (YEARLY PROFIT + PER-YEAR AIT COMPOUNDING), FDR & MONTHLY PROFIT */}
       {page === 'calculators' && (
         <section className="no-print">
-          <h2>DPS & Deposit Calculators</h2>
+          <h2>DPS &amp; Deposit Calculators</h2>
           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
             <button type="button" onClick={() => setCalcTab('dps')}>
-              DPS (Yearly Profit & AIT)
+              DPS (Yearly Profit &amp; AIT)
             </button>
             <button type="button" onClick={() => setCalcTab('fdr')}>
               FDR Calculator
@@ -1230,7 +1241,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
       {/* PAGE 8: MONTHLY P&L */}
       {page === 'monthly_pnl' && (
         <section className="no-print">
-          <h2>Monthly Profit & Loss Statement</h2>
+          <h2>Monthly Profit &amp; Loss Statement</h2>
           <p>
             Total Commission / Income: <strong>{formatBDT(totalCommission)}</strong> | Total Operational
             Expenses: <strong>{formatBDT(totalExpenses)}</strong> | Net Profit:{' '}
@@ -1255,7 +1266,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
               )
             }
           >
-            Print A4 P&L Report
+            Print A4 P&amp;L Report
           </button>
         </section>
       )}
@@ -1263,7 +1274,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
       {/* PAGE 9: OUTLET & USER PROFILE */}
       {page === 'profile' && (
         <section className="no-print">
-          <h2>Outlet & User Profile</h2>
+          <h2>Outlet &amp; User Profile</h2>
           <form onSubmit={saveOutletProfile} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <label>
               Outlet ID
@@ -1327,23 +1338,82 @@ export const AllPages: React.FC<AllPagesProps> = ({
       {/* PAGE 10: SUPER-ADMIN PROVISIONING & MANAGEMENT */}
       {page === 'super_admin' && isSuperAdmin && (
         <section className="no-print">
-          <h2>Super-Admin Provisioning & Management</h2>
+          <h2>Super-Admin Provisioning &amp; Management</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 12 }}>
-            <input placeholder="Outlet ID (e.g., AG1042)" value={saOutletId} onChange={(e) => setSaOutletId(e.target.value)} />
-            <input placeholder="Outlet Name" value={saOutletName} onChange={(e) => setSaOutletName(e.target.value)} />
-            <input placeholder="Bank Name" value={saBankName} onChange={(e) => setSaBankName(e.target.value)} />
-            <input placeholder="Email Address" value={saEmail} onChange={(e) => setSaEmail(e.target.value)} />
-            <input placeholder="Controlling Branch" value={saBranch} onChange={(e) => setSaBranch(e.target.value)} />
-            <input placeholder="District" value={saDistrict} onChange={(e) => setSaDistrict(e.target.value)} />
-            <input placeholder="Phone" value={saPhone} onChange={(e) => setSaPhone(e.target.value)} />
-            <input placeholder="Address" value={saAddress} onChange={(e) => setSaAddress(e.target.value)} />
-            <input placeholder="Maker Login Code" value={saMakerCode} onChange={(e) => setSaMakerCode(e.target.value)} />
-            <input placeholder="Maker Auth Email" value={saMakerEmail} onChange={(e) => setSaMakerEmail(e.target.value)} />
-            <input type="password" placeholder="Maker Password" value={saMakerPass} onChange={(e) => setSaMakerPass(e.target.value)} />
-            <input placeholder="Editor Login Code" value={saEditorCode} onChange={(e) => setSaEditorCode(e.target.value)} />
-            <input placeholder="Editor Auth Email" value={saEditorEmail} onChange={(e) => setSaEditorEmail(e.target.value)} />
-            <input type="password" placeholder="Editor Password" value={saEditorPass} onChange={(e) => setSaEditorPass(e.target.value)} />
+            <input
+              placeholder="Outlet ID (e.g., AG1042)"
+              value={saOutletId}
+              onChange={(e) => setSaOutletId(e.target.value)}
+            />
+            <input
+              placeholder="Outlet Name"
+              value={saOutletName}
+              onChange={(e) => setSaOutletName(e.target.value)}
+            />
+            <input
+              placeholder="Bank Name"
+              value={saBankName}
+              onChange={(e) => setSaBankName(e.target.value)}
+            />
+            <input
+              placeholder="Email Address"
+              value={saEmail}
+              onChange={(e) => setSaEmail(e.target.value)}
+            />
+            <input
+              placeholder="Controlling Branch"
+              value={saBranch}
+              onChange={(e) => setSaBranch(e.target.value)}
+            />
+            <input
+              placeholder="District"
+              value={saDistrict}
+              onChange={(e) => setSaDistrict(e.target.value)}
+            />
+            <input
+              placeholder="Phone"
+              value={saPhone}
+              onChange={(e) => setSaPhone(e.target.value)}
+            />
+            <input
+              placeholder="Address"
+              value={saAddress}
+              onChange={(e) => setSaAddress(e.target.value)}
+            />
+            <input
+              placeholder="Maker Login Code"
+              value={saMakerCode}
+              onChange={(e) => setSaMakerCode(e.target.value)}
+            />
+            <input
+              placeholder="Maker Auth Email"
+              value={saMakerEmail}
+              onChange={(e) => setSaMakerEmail(e.target.value)}
+            />
+            <input
+              type="password"
+              placeholder="Maker Password"
+              value={saMakerPass}
+              onChange={(e) => setSaMakerPass(e.target.value)}
+            />
+            <input
+              placeholder="Editor Login Code"
+              value={saEditorCode}
+              onChange={(e) => setSaEditorCode(e.target.value)}
+            />
+            <input
+              placeholder="Editor Auth Email"
+              value={saEditorEmail}
+              onChange={(e) => setSaEditorEmail(e.target.value)}
+            />
+            <input
+              type="password"
+              placeholder="Editor Password"
+              value={saEditorPass}
+              onChange={(e) => setSaEditorPass(e.target.value)}
+            />
           </div>
+
           <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
             <button
               type="button"
@@ -1371,23 +1441,134 @@ export const AllPages: React.FC<AllPagesProps> = ({
             >
               Create Outlet (7-Day Trial)
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                invokeSuperAdmin({ action: 'extend_subscription', outlet_id: saOutletId, plan: 'monthly' })
-              }
-            >
-              Extend +1 Month
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                invokeSuperAdmin({ action: 'extend_subscription', outlet_id: saOutletId, plan: 'yearly' })
-              }
-            >
-              Extend +1 Year
-            </button>
           </div>
+
+          {/* SELECTED OUTLET / USER SUBSCRIPTION EXTENSION PANEL */}
+          {selectedSaOutlet && (
+            <div
+              style={{
+                padding: 12,
+                marginBottom: 16,
+                border: '1px solid #2563eb',
+                borderRadius: 6,
+                background: '#eff6ff',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                <strong>
+                  Manage Subscription: {selectedSaOutlet.outlet_name} ({selectedSaOutlet.outlet_id})
+                </strong>
+                <button type="button" onClick={() => setSelectedSaOutlet(null)}>
+                  Close
+                </button>
+              </div>
+              <div style={{ fontSize: 13, marginBottom: 10 }}>
+                Current Plan: <strong>{selectedSaOutlet.subscription_plan.toUpperCase()}</strong> | Status:{' '}
+                <strong>{selectedSaOutlet.status.toUpperCase()}</strong> | Expires:{' '}
+                <strong>{new Date(selectedSaOutlet.subscription_expires_at).toLocaleDateString()}</strong>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label>
+                  Select Subscription Plan:{' '}
+                  <select
+                    value={selectedPlan}
+                    onChange={(e) => setSelectedPlan(e.target.value as 'monthly' | 'yearly')}
+                    style={{ padding: 6 }}
+                  >
+                    <option value="monthly">1-Month Subscription</option>
+                    <option value="yearly">1-Year Subscription</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    invokeSuperAdmin({
+                      action: 'extend_subscription',
+                      outlet_id: selectedSaOutlet.outlet_id,
+                      plan: selectedPlan,
+                    })
+                  }
+                >
+                  Apply Subscription
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    invokeSuperAdmin({
+                      action: 'toggle_outlet_status',
+                      outlet_id: selectedSaOutlet.outlet_id,
+                      status: selectedSaOutlet.status === 'active' ? 'suspended' : 'active',
+                    })
+                  }
+                >
+                  {selectedSaOutlet.status === 'active' ? 'Suspend Outlet' : 'Activate Outlet'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* CREATED OUTLETS & PAIRED USERS TABLE */}
+          <h3>Created Outlets &amp; Paired Users ({allOutlets.length} Outlets)</h3>
+          <p style={{ fontSize: 13, color: '#4b5563' }}>
+            Click any outlet or user row to select it and extend its per-outlet subscription.
+          </p>
+          <table width="100%" cellPadding={8} style={{ borderCollapse: 'collapse', marginBottom: 18 }}>
+            <thead>
+              <tr style={{ background: '#f3f4f6', textAlign: 'left' }}>
+                <th>Outlet ID</th>
+                <th>Outlet Name</th>
+                <th>Bank &amp; Branch</th>
+                <th>Maker &amp; Editor IDs</th>
+                <th>Plan &amp; Expiry</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {allOutlets.map((o) => {
+                const pairedUsers = allUsers.filter((u) => u.outlet_id === o.outlet_id);
+                const isSelected = selectedSaOutlet?.outlet_id === o.outlet_id;
+                return (
+                  <tr
+                    key={o.outlet_id}
+                    onClick={() => setSelectedSaOutlet(o)}
+                    style={{
+                      borderBottom: '1px solid #e5e7eb',
+                      cursor: 'pointer',
+                      background: isSelected ? '#dbeafe' : '#ffffff',
+                    }}
+                  >
+                    <td>
+                      <strong>{o.outlet_id}</strong>
+                    </td>
+                    <td>
+                      {o.outlet_name}
+                      <div style={{ fontSize: 12, color: '#4b5563' }}>{o.email_address}</div>
+                    </td>
+                    <td>
+                      {o.bank_name}
+                      <div style={{ fontSize: 12, color: '#4b5563' }}>{o.controlling_branch}</div>
+                    </td>
+                    <td>
+                      {pairedUsers.length === 0
+                        ? 'No users'
+                        : pairedUsers.map((u) => (
+                            <div key={u.user_id} style={{ fontSize: 13 }}>
+                              <strong>{u.login_code}</strong> ({u.role})
+                            </div>
+                          ))}
+                    </td>
+                    <td>
+                      <strong>{o.subscription_plan.toUpperCase()}</strong>
+                      <div style={{ fontSize: 12, color: '#4b5563' }}>
+                        Until {new Date(o.subscription_expires_at).toLocaleDateString()}
+                      </div>
+                    </td>
+                    <td>{o.status.toUpperCase()}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
 
           <div style={{ padding: 12, border: '1px solid #dc2626', borderRadius: 6 }}>
             <strong style={{ color: '#b91c1c' }}>Permanent Cascade Outlet Deletion</strong>
@@ -1428,13 +1609,17 @@ export const AllPages: React.FC<AllPagesProps> = ({
             <div style={{ fontSize: '10pt', marginTop: 4 }}>{a5SlipData.title}</div>
           </div>
           <div style={{ fontSize: '9.5pt', margin: '8px 0' }}>
-            <div>Ref: <strong>{a5SlipData.refNo}</strong> | Date: {a5SlipData.dateStr}</div>
+            <div>
+              Ref: <strong>{a5SlipData.refNo}</strong> | Date: {a5SlipData.dateStr}
+            </div>
           </div>
           <table width="100%" cellPadding={4} style={{ borderCollapse: 'collapse', fontSize: '10pt' }}>
             <tbody>
               {a5SlipData.lines.map((line) => (
                 <tr key={line.label} style={{ borderBottom: '1px dashed #9ca3af' }}>
-                  <td><strong>{line.label}</strong></td>
+                  <td>
+                    <strong>{line.label}</strong>
+                  </td>
                   <td style={{ textAlign: 'right' }}>{line.value}</td>
                 </tr>
               ))}

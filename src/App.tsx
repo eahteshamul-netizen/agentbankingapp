@@ -1,4 +1,3 @@
-// src/App.tsx
 import React, { useCallback, useEffect, useState } from 'react';
 import { supabase } from './lib/supabase';
 import { TopBarHeader } from './components/TopBarHeader';
@@ -41,6 +40,8 @@ export default function App() {
   const [commissions, setCommissions] = useState<PnlRow[]>([]);
   const [expenses, setExpenses] = useState<PnlRow[]>([]);
   const [bookings, setBookings] = useState<LargeWithdrawalRow[]>([]);
+  const [allOutlets, setAllOutlets] = useState<OutletProfile[]>([]);
+  const [allUsers, setAllUsers] = useState<SessionUser[]>([]);
 
   const loadWorkspace = useCallback(async () => {
     const { data: sessionData } = await supabase.auth.getSession();
@@ -79,6 +80,25 @@ export default function App() {
         low_cash_threshold: 0,
         low_note_thresholds: { 100: 0, 50: 0, 20: 0, 10: 0 },
       });
+
+      const [outletsRes, usersRes] = await Promise.all([
+        supabase.from('outlets').select('*').order('created_at', { ascending: false }),
+        supabase.from('outlet_users').select('*').order('created_at', { ascending: false }),
+      ]);
+
+      setAllOutlets(
+        (outletsRes.data || []).map((o) => ({
+          ...(o as OutletProfile),
+          initial_notes: extractNotesFromDb(o, 'initial_notes_'),
+          low_note_thresholds: {
+            100: Number(o.low_note_100_threshold || 0),
+            50: Number(o.low_note_50_threshold || 0),
+            20: Number(o.low_note_20_threshold || 0),
+            10: Number(o.low_note_10_threshold || 0),
+          },
+        }))
+      );
+      setAllUsers((usersRes.data || []) as SessionUser[]);
       return;
     }
 
@@ -165,7 +185,16 @@ export default function App() {
 
   if (!user || !outlet) {
     return (
-      <div style={{ maxWidth: 380, margin: '80px auto', padding: 24, border: '1px solid #d1d5db', borderRadius: 8 }}>
+      <div
+        style={{
+          maxWidth: 380,
+          margin: '80px auto',
+          padding: 24,
+          border: '1px solid #d1d5db',
+          borderRadius: 8,
+          background: '#ffffff',
+        }}
+      >
         <h2>Agent Banking Sign In</h2>
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <input
@@ -215,7 +244,7 @@ export default function App() {
             fontSize: 13,
           }}
         >
-          Outlet trial/subscription expired or outlet suspended — write & edit operations are locked. Contact
+          Outlet trial/subscription expired or outlet suspended — write &amp; edit operations are locked. Contact
           Super-Admin to renew subscription.
         </div>
       )}
@@ -270,6 +299,8 @@ export default function App() {
         commissions={commissions}
         expenses={expenses}
         bookings={bookings}
+        allOutlets={allOutlets}
+        allUsers={allUsers}
         onRefresh={loadWorkspace}
       />
     </div>
