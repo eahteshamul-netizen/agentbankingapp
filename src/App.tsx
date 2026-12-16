@@ -55,6 +55,58 @@ export default function App() {
       return;
     }
 
+   // src/App.tsx
+import React, { useCallback, useEffect, useState } from 'react';
+import { supabase } from './lib/supabase';
+import { TopBarHeader } from './components/TopBarHeader';
+import { AllPages, PageKey } from './pages/AllPages';
+import {
+  CashTxRow,
+  LargeWithdrawalRow,
+  OutletProfile,
+  PnlRow,
+  SessionUser,
+  TodoTaskRow,
+} from './types';
+import { emptyNotes, extractNotesFromDb } from './constants';
+import './styles/print.css';
+
+const NAV_ITEMS: Array<{ key: PageKey; label: string }> = [
+  { key: 'cash_receive', label: 'Cash Receive' },
+  { key: 'cash_payment', label: 'Cash Payment' },
+  { key: 'eod_drawer', label: 'EOD Cash Drawer' },
+  { key: 'todo_task', label: 'To Do Task' },
+  { key: 'calculators', label: 'DPS & Calculators' },
+  { key: 'commissions', label: 'Commission / Income' },
+  { key: 'expenses', label: 'Operational Expenses' },
+  { key: 'monthly_pnl', label: 'Monthly P&L' },
+  { key: 'profile', label: 'Outlet & Profile' },
+  { key: 'super_admin', label: 'Super-Admin' },
+];
+
+export default function App() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [outlet, setOutlet] = useState<OutletProfile | null>(null);
+  const [page, setPage] = useState<PageKey>('cash_receive');
+
+  const [receives, setReceives] = useState<CashTxRow[]>([]);
+  const [payments, setPayments] = useState<CashTxRow[]>([]);
+  const [tasks, setTasks] = useState<TodoTaskRow[]>([]);
+  const [commissions, setCommissions] = useState<PnlRow[]>([]);
+  const [expenses, setExpenses] = useState<PnlRow[]>([]);
+  const [bookings, setBookings] = useState<LargeWithdrawalRow[]>([]);
+
+  const loadWorkspace = useCallback(async () => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const authUser = sessionData.session?.user;
+    if (!authUser) {
+      setUser(null);
+      return;
+    }
+
     const { data: profileRow } = await supabase
       .from('outlet_users')
       .select('user_id, login_code, full_name, role, outlet_id')
