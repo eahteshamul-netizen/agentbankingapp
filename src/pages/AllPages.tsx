@@ -59,6 +59,15 @@ interface A4Section {
   rows: string[][];
 }
 
+const FDR_TENURES: Array<{ key: string; label: string; months: number }> = [
+  { key: '3m', label: '3 Months', months: 3 },
+  { key: '6m', label: '6 Months', months: 6 },
+  { key: '1y', label: '1 Year', months: 12 },
+  { key: '2y', label: '2 Years', months: 24 },
+  { key: '3y', label: '3 Years', months: 36 },
+  { key: '5y', label: '5 Years', months: 60 },
+];
+
 export const AllPages: React.FC<AllPagesProps> = ({
   page,
   user,
@@ -120,72 +129,113 @@ export const AllPages: React.FC<AllPagesProps> = ({
     triggerPrint('a4');
   };
 
-  const todayReceives = useMemo(
-    () => receives.filter((r) => r.tx_date === today),
-    [receives, today]
-  );
-  const todayPayments = useMemo(
-    () => payments.filter((p) => p.tx_date === today),
-    [payments, today]
-  );
+  // True day-by-day chained balances so opening cash is always previous day's ending balance
+  const dailyBalanceMap = useMemo(() => {
+    const dateSet = new Set<string>([today]);
+    receives.forEach((r) => r.tx_date && dateSet.add(r.tx_date));
+    payments.forEach((p) => p.tx_date && dateSet.add(p.tx_date));
 
-  const todayReceiveSum = useMemo(
-    () => todayReceives.reduce((s, r) => s + Number(r.total_amount || 0), 0),
-    [todayReceives]
-  );
-  const todayPaymentSum = useMemo(
-    () => todayPayments.reduce((s, p) => s + Number(p.total_amount || 0), 0),
-    [todayPayments]
-  );
-  const currentDrawerCash = useMemo(
-    () => Number(outlet.initial_cash || 0) + todayReceiveSum - todayPaymentSum,
-    [outlet.initial_cash, todayReceiveSum, todayPaymentSum]
-  );
-  const todayNetCashFlow = todayReceiveSum - todayPaymentSum;
-  const pendingTaskCount = useMemo(
-    () => tasks.filter((t) => t.status === 'pending').length,
-    [tasks]
-  );
+    const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
+    const recByDate = new Map<string, number>();
+    const payByDate = new Map<string, number>();
 
-  // Selected date for EOD Cash Drawer (supports today and previous days)
+    receives.forEach((r) => {
+      recByDate.set(r.tx_date, (recByDate.get(r.tx_date) || 0) + Number(r.total_amount || 0));
+    });
+    payments.forEach((p) => {
+      payByDate.set(p.tx_date, (payByDate.get(p.tx_date) || 0) + Number(p.total_amount || 0));
+    });
+
+    const map = new Map<string, { opening: number; receive: number; payment: number; closing: number }>();
+    let runningOpening = Number(outlet.initial_cash || 0);
+
+    for (const d of sortedDates) {
+      const rec = recByDate.get(d) || 0;
+      const pay = payByDate.get(d) || 0;
+      const closing = runningOpening + rec - pay;
+      map.set(d, { opening: runningOpening, receive: rec, payment: pay, closing });
+      runningOpening = closing;
+    }
+    return map;
+  }, [outlet.initial_cash, receives, payments, today]);
+
+  const todaySummary = dailyBalanceMap.get(today) || {
+    opening: Number(outlet.initial_cash || 0),
+    receive: 0,
+    payment: 0,
+    closing: Number(outlet.initial_cash || 0),
+  };
+
+  const todayReceives = useMemo(() => receives.filter((r) => r.tx_date === today), [receives, today]);
+  const todayPayments = useMemo(() => payments.filter((p) => p.tx_date === today), [payments, today]);
+
+  const currentDrawerCash = todaySummary.closing;
+  const todayNetCashFlow = todaySummary.receive - todaySummary.payment;
+  const pendingTaskCount = useMemo(() => tasks.filter((t) => t.status === 'pending').length, [tasks]);
+
+  // Large Withdrawal Booking entry state
+  const [bookingName, setBookingName] = useState('');
+  const [bookingMobile, setBookingMobile] = useState('');
+  const [bookingDate, setBookingDate] = useState(today);
+  const [bookingAmount, setBookingAmount] = useState('');
+  const [showBookingForm, setShowBookingForm] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const saveLargeBooking = async () => {
+    setStatusMsg(null);
+    if (!isWritable) {
+      setStatusMsg('Outlet subscription is expired or suspended.');
+      return;
+    }
+    const amt = Number(bookingAmount);
+    if (!bookingName.trim() || !bookingMobile.trim() || !(amt > 0)) {
+      setStatusMsg('Enter customer name, mobile number, and positive booking amount.');
+      return;
+    }
+    const { error } = await supabase.from('large_withdrawal_bookings').insert({
+      outlet_id: outlet.outlet_id,
+      customer_name: bookingName.trim(),
+      mobile_number: bookingMobile.trim(),
+      expected_date: bookingDate || today,
+      amount: amt,
+      status: 'pending',
+      created_by: user.user_id,
+    });
+    if (error) {
+      setStatusMsg(error.message);
+      return;
+    }
+    setBookingName('');
+    setBookingMobile('');
+    setBookingAmount('');
+    setShowBookingForm(false);
+    setStatusMsg('Large withdrawal booking saved.');
+    await onRefresh();
+  };
+
+  // EOD date selector
   const [eodDate, setEodDate] = useState<string>(today);
   const isEodToday = eodDate === today;
 
   const availableEodDates = useMemo(() => {
-    const set = new Set<string>([today]);
-    receives.forEach((r) => r.tx_date && set.add(r.tx_date));
-    payments.forEach((p) => p.tx_date && set.add(p.tx_date));
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [receives, payments, today]);
+    return Array.from(dailyBalanceMap.keys()).sort((a, b) => b.localeCompare(a));
+  }, [dailyBalanceMap]);
 
-  const eodReceives = useMemo(
-    () => receives.filter((r) => r.tx_date === eodDate),
-    [receives, eodDate]
-  );
-  const eodPayments = useMemo(
-    () => payments.filter((p) => p.tx_date === eodDate),
-    [payments, eodDate]
-  );
+  const eodReceives = useMemo(() => receives.filter((r) => r.tx_date === eodDate), [receives, eodDate]);
+  const eodPayments = useMemo(() => payments.filter((p) => p.tx_date === eodDate), [payments, eodDate]);
 
-  const eodOpeningCash = useMemo(() => {
-    const priorReceives = receives
-      .filter((r) => r.tx_date < eodDate)
-      .reduce((s, r) => s + Number(r.total_amount || 0), 0);
-    const priorPayments = payments
-      .filter((p) => p.tx_date < eodDate)
-      .reduce((s, p) => s + Number(p.total_amount || 0), 0);
-    return Number(outlet.initial_cash || 0) + priorReceives - priorPayments;
-  }, [outlet.initial_cash, receives, payments, eodDate]);
-
-  const eodReceiveSum = useMemo(
-    () => eodReceives.reduce((s, r) => s + Number(r.total_amount || 0), 0),
-    [eodReceives]
-  );
-  const eodPaymentSum = useMemo(
-    () => eodPayments.reduce((s, p) => s + Number(p.total_amount || 0), 0),
-    [eodPayments]
-  );
-  const eodClosingCash = eodOpeningCash + eodReceiveSum - eodPaymentSum;
+  const eodSummary = useMemo(() => {
+    if (dailyBalanceMap.has(eodDate)) {
+      return dailyBalanceMap.get(eodDate)!;
+    }
+    // If user picks a date earlier than any recorded transaction, chain up to eodDate
+    const priorDates = Array.from(dailyBalanceMap.keys())
+      .filter((d) => d < eodDate)
+      .sort((a, b) => a.localeCompare(b));
+    const lastPrior = priorDates.length > 0 ? dailyBalanceMap.get(priorDates[priorDates.length - 1])! : null;
+    const opening = lastPrior ? lastPrior.closing : Number(outlet.initial_cash || 0);
+    return { opening, receive: 0, payment: 0, closing: opening };
+  }, [dailyBalanceMap, eodDate, outlet.initial_cash]);
 
   const formatNoteBreakdown = (notes?: NoteCounts) => {
     if (!notes) return '-';
@@ -204,7 +254,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const [dupWarning, setDupWarning] = useState<string | null>(null);
   const [editingCashId, setEditingCashId] = useState<string | null>(null);
   const [editReason, setEditReason] = useState('');
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const submitCashTx = async (kind: 'receive' | 'payment', bypassDup = false) => {
     setStatusMsg(null);
@@ -255,7 +304,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
       created_by: user.user_id,
     };
 
-    const { data, error } = await supabase.from(table).insert(payload).select().single();
+    const { error } = await supabase.from(table).insert(payload).select().single();
     if (error) {
       setStatusMsg(error.message);
       return;
@@ -265,21 +314,10 @@ export const AllPages: React.FC<AllPagesProps> = ({
     setCustomerRef('');
     setCashDesc('');
     setCashNotes(emptyNotes());
-    setStatusMsg(`Saved ${kind === 'receive' ? 'Cash Receive' : 'Cash Payment'} (${formatBDT(totalAmount)}).`);
-    await onRefresh();
-
-    openA5Slip(
-      kind === 'receive' ? 'CASH RECEIVE RECEIPT' : 'CASH PAYMENT RECEIPT',
-      String(data.id).slice(0, 8).toUpperCase(),
-      today,
-      [
-        { label: 'Type', value: payload.quick_tag },
-        { label: 'Customer Ref', value: payload.customer_ref || '-' },
-        { label: 'Total Notes', value: String(totalNotes) },
-        { label: 'Total Amount', value: formatBDT(totalAmount) },
-        { label: 'Remarks', value: payload.description || '-' },
-      ]
+    setStatusMsg(
+      `Saved ${kind === 'receive' ? 'Cash Receive' : 'Cash Payment'} (${formatBDT(totalAmount)}). Use "Print A5" on the row to print.`
     );
+    await onRefresh();
   };
 
   const saveSameDayCashEdit = async (kind: 'receive' | 'payment', row: CashTxRow) => {
@@ -323,7 +361,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const varianceAmount =
     !isEodToday || parsedActual === null || Number.isNaN(parsedActual)
       ? null
-      : parsedActual - eodClosingCash;
+      : parsedActual - eodSummary.closing;
 
   const varianceLabel = useMemo(() => {
     if (!isEodToday) return 'Historical Day-End Archive';
@@ -400,7 +438,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
       created_by: user.user_id,
     };
 
-    const { data, error } = await supabase.from('todo_tasks').insert(payload).select().single();
+    const { error } = await supabase.from('todo_tasks').insert(payload).select().single();
     if (error) {
       setStatusMsg(error.message);
       return;
@@ -415,28 +453,8 @@ export const AllPages: React.FC<AllPagesProps> = ({
     setChequeNo('');
     setChequeDate('');
     setInitialDeposit('');
-    setStatusMsg('To Do Task added as PENDING.');
+    setStatusMsg('To Do Task saved as PENDING. Use "Print Token" on the row to print.');
     await onRefresh();
-
-    const slipLines = [
-      { label: 'Service Type', value: payload.service_type },
-      { label: 'Customer', value: payload.customer_name },
-      { label: 'Mobile', value: payload.mobile_number },
-      ...(payload.service_type === 'Clearing Cheque'
-        ? [
-            { label: 'Cheque Amount', value: formatBDT(payload.cheque_amount || 0) },
-            { label: 'Bank Name', value: payload.cheque_bank_name || '-' },
-            { label: 'Cheque No', value: payload.cheque_no || '-' },
-            { label: 'Cheque Date', value: payload.cheque_date || '-' },
-          ]
-        : []),
-      ...(payload.service_type === 'New Account Open'
-        ? [{ label: 'Initial Deposit', value: formatBDT(payload.initial_deposit || 0) }]
-        : []),
-      { label: 'Status', value: 'PENDING' },
-    ];
-
-    openA5Slip('SERVICE TOKEN SLIP', String(data.id).slice(0, 8).toUpperCase(), today, slipLines);
   };
 
   const toggleTaskDone = async (task: TodoTaskRow) => {
@@ -478,19 +496,22 @@ export const AllPages: React.FC<AllPagesProps> = ({
     });
   }, [tasks, taskStatusChip, taskSearch]);
 
+  // Calculators state
   const [calcTab, setCalcTab] = useState<'dps' | 'fdr' | 'monthly'>('dps');
   const [dpsInstallment, setDpsInstallment] = useState('5000');
   const [dpsYears, setDpsYears] = useState('5');
   const [dpsGrossRate, setDpsGrossRate] = useState('10');
   const [dpsAitRate, setDpsAitRate] = useState('10');
 
+  // Month-weighted DPS: 1st installment = 12/12 months, 2nd = 11/12, ..., 12th = 1/12
   const dpsSchedule = useMemo(() => {
     const monthlyP = Math.max(0, Number(dpsInstallment) || 0);
     const years = Math.max(1, Math.min(30, Math.floor(Number(dpsYears) || 1)));
     const grossR = Math.max(0, Number(dpsGrossRate) || 0) / 100;
     const aitR = Math.max(0, Number(dpsAitRate) || 0) / 100;
 
-    let compoundingBalance = 0;
+    const yearWeightSum = (12 * 13) / 2 / 12; // 6.5 years-equivalent per 12 installments
+    let cumulativeBalance = 0;
     let totalGrossProfit = 0;
     let totalAitDeducted = 0;
     let totalNetProfit = 0;
@@ -507,11 +528,10 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
     for (let y = 1; y <= years; y++) {
       const yearPrincipal = monthlyP * 12;
-      compoundingBalance += yearPrincipal;
-      const grossProfit = compoundingBalance * grossR;
+      const grossProfit = monthlyP * grossR * yearWeightSum;
       const aitDeducted = grossProfit * aitR;
       const netProfit = grossProfit - aitDeducted;
-      compoundingBalance += netProfit;
+      cumulativeBalance += yearPrincipal + netProfit;
 
       totalGrossProfit += grossProfit;
       totalAitDeducted += aitDeducted;
@@ -520,11 +540,11 @@ export const AllPages: React.FC<AllPagesProps> = ({
       rows.push({
         year: y,
         principalAdded: yearPrincipal,
-        principalSoFar: monthlyP * 12 * y,
+        principalSoFar: yearPrincipal * y,
         grossProfit,
         aitDeducted,
         netProfit,
-        endingBalance: compoundingBalance,
+        endingBalance: cumulativeBalance,
       });
     }
 
@@ -533,10 +553,47 @@ export const AllPages: React.FC<AllPagesProps> = ({
       totalGrossProfit,
       totalAitDeducted,
       totalNetProfit,
-      maturityAmount: compoundingBalance,
+      maturityAmount: cumulativeBalance,
       rows,
     };
   }, [dpsInstallment, dpsYears, dpsGrossRate, dpsAitRate]);
+
+  // FDR (one-time deposit, tenure 3m/6m/1y/2y/3y/5y)
+  const [fdrDeposit, setFdrDeposit] = useState('100000');
+  const [fdrTenure, setFdrTenure] = useState<string>('1y');
+  const [fdrRate, setFdrRate] = useState('10');
+  const [fdrAit, setFdrAit] = useState('10');
+
+  const fdrResult = useMemo(() => {
+    const principal = Math.max(0, Number(fdrDeposit) || 0);
+    const tenureObj = FDR_TENURES.find((t) => t.key === fdrTenure) || FDR_TENURES[2];
+    const years = tenureObj.months / 12;
+    const grossProfit = principal * (Math.max(0, Number(fdrRate) || 0) / 100) * years;
+    const aitDeducted = grossProfit * (Math.max(0, Number(fdrAit) || 0) / 100);
+    const netProfit = grossProfit - aitDeducted;
+    return {
+      tenureLabel: tenureObj.label,
+      principal,
+      grossProfit,
+      aitDeducted,
+      netProfit,
+      maturity: principal + netProfit,
+    };
+  }, [fdrDeposit, fdrTenure, fdrRate, fdrAit]);
+
+  // Monthly Profit Scheme (one-time deposit, no tenure, monthly payout)
+  const [monthlyDeposit, setMonthlyDeposit] = useState('100000');
+  const [monthlyRate, setMonthlyRate] = useState('10');
+  const [monthlyAit, setMonthlyAit] = useState('10');
+
+  const monthlyResult = useMemo(() => {
+    const principal = Math.max(0, Number(monthlyDeposit) || 0);
+    const annualGross = principal * (Math.max(0, Number(monthlyRate) || 0) / 100);
+    const grossMonthly = annualGross / 12;
+    const aitMonthly = grossMonthly * (Math.max(0, Number(monthlyAit) || 0) / 100);
+    const netMonthly = grossMonthly - aitMonthly;
+    return { principal, grossMonthly, aitMonthly, netMonthly };
+  }, [monthlyDeposit, monthlyRate, monthlyAit]);
 
   const [pnlCategory, setPnlCategory] = useState('');
   const [pnlAmount, setPnlAmount] = useState('');
@@ -677,14 +734,14 @@ export const AllPages: React.FC<AllPagesProps> = ({
     return [
       {
         heading: `CUSTOMER CASH RECEIVE DETAILS — ${eodDate} (${eodReceives.length} Entries | Total: ${formatBDT(
-          eodReceiveSum
+          eodSummary.receive
         )})`,
         headers: ['SL', 'Customer Ref / A/C', 'Service Type', 'Denominations & Remarks', 'Notes', 'Receive Amount'],
         rows: receiveRows,
       },
       {
         heading: `CUSTOMER CASH PAYMENT DETAILS — ${eodDate} (${eodPayments.length} Entries | Total: ${formatBDT(
-          eodPaymentSum
+          eodSummary.payment
         )})`,
         headers: ['SL', 'Customer Ref / A/C', 'Service Type', 'Denominations & Remarks', 'Notes', 'Payment Amount'],
         rows: paymentRows,
@@ -697,10 +754,10 @@ export const AllPages: React.FC<AllPagesProps> = ({
       'END OF DAY (EOD) CUSTOMER CASH DRAWER STATEMENT',
       `Statement Date: ${eodDate} | Controlling Branch: ${outlet.controlling_branch || '-'} | Status: ${varianceLabel}`,
       [
-        { label: 'Opening Cash', value: formatBDT(eodOpeningCash) },
-        { label: 'Total Cash Receive (+)', value: formatBDT(eodReceiveSum) },
-        { label: 'Total Cash Payment (-)', value: formatBDT(eodPaymentSum) },
-        { label: 'End-of-Day Closing Balance', value: formatBDT(eodClosingCash) },
+        { label: 'Opening Cash (Prev Day Ending)', value: formatBDT(eodSummary.opening) },
+        { label: 'Total Cash Receive (+)', value: formatBDT(eodSummary.receive) },
+        { label: 'Total Cash Payment (-)', value: formatBDT(eodSummary.payment) },
+        { label: 'End-of-Day Closing Balance', value: formatBDT(eodSummary.closing) },
         ...(isEodToday && parsedActual !== null && !Number.isNaN(parsedActual)
           ? [{ label: 'Actual Physical Counted', value: formatBDT(parsedActual) }]
           : []),
@@ -710,6 +767,17 @@ export const AllPages: React.FC<AllPagesProps> = ({
       true
     );
   };
+
+  const tabButtonStyle = (active: boolean): React.CSSProperties => ({
+    padding: '7px 13px',
+    fontWeight: active ? 800 : 500,
+    background: active ? '#1d4ed8' : '#ffffff',
+    color: active ? '#ffffff' : '#111827',
+    border: active ? '2px solid #1e3a8a' : '1px solid #9ca3af',
+    borderRadius: 5,
+    cursor: 'pointer',
+    boxShadow: active ? '0 0 0 2px #bfdbfe' : 'none',
+  });
 
   return (
     <div style={{ padding: 18 }}>
@@ -721,51 +789,95 @@ export const AllPages: React.FC<AllPagesProps> = ({
               display: 'grid',
               gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
               gap: 12,
-              marginBottom: 16,
+              marginBottom: 14,
             }}
           >
             <div style={{ border: '1px solid #d1d5db', borderRadius: 6, padding: 12, background: '#fff' }}>
               <div style={{ fontSize: 12, color: '#4b5563' }}>Current Drawer Cash</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{formatBDT(currentDrawerCash)}</div>
+              <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{formatBDT(currentDrawerCash)}</div>
               {outlet.low_cash_threshold > 0 && currentDrawerCash <= outlet.low_cash_threshold && (
                 <div style={{ fontSize: 12, color: '#b91c1c', fontWeight: 600 }}>Low Cash Alert</div>
               )}
             </div>
             <div style={{ border: '1px solid #d1d5db', borderRadius: 6, padding: 12, background: '#fff' }}>
               <div style={{ fontSize: 12, color: '#4b5563' }}>Today&apos;s Net Cash Flow (In - Out)</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{formatBDT(todayNetCashFlow)}</div>
+              <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{formatBDT(todayNetCashFlow)}</div>
             </div>
             <div style={{ border: '1px solid #d1d5db', borderRadius: 6, padding: 12, background: '#fff' }}>
               <div style={{ fontSize: 12, color: '#4b5563' }}>Pending To Do Tasks</div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{pendingTaskCount}</div>
+              <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{pendingTaskCount}</div>
             </div>
           </div>
 
           <div
             className="no-print"
             style={{
-              border: '1px solid #e5e7eb',
+              border: '1px solid #cbd5e1',
               borderRadius: 6,
               padding: 10,
               marginBottom: 16,
               background: '#f8fafc',
             }}
           >
-            <strong style={{ fontSize: 13 }}>
-              Large Withdrawal Pre-Booking (Advance Reminder Only - Not in EOD Cash Totals):
-            </strong>{' '}
-            <span style={{ fontSize: 13, color: '#374151' }}>
-              {bookings.length === 0
-                ? 'No upcoming large withdrawal bookings.'
-                : bookings
-                    .map(
-                      (b) =>
-                        `${b.customer_name} (${b.mobile_number}) - ${formatBDT(b.amount)} on ${
-                          b.expected_date
-                        } [${b.status}]`
-                    )
-                    .join(' | ')}
-            </span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div style={{ fontSize: 13 }}>
+                <strong>Large Withdrawal Pre-Booking (Advance Reminder Only):</strong>{' '}
+                {bookings.length === 0
+                  ? 'No upcoming large withdrawal bookings.'
+                  : bookings
+                      .map(
+                        (b) =>
+                          `${b.customer_name} (${b.mobile_number}) - ${formatBDT(b.amount)} on ${
+                            b.expected_date
+                          } [${b.status}]`
+                      )
+                      .join(' | ')}
+              </div>
+              <button
+                type="button"
+                disabled={!isWritable}
+                onClick={() => setShowBookingForm((v) => !v)}
+                style={tabButtonStyle(showBookingForm)}
+              >
+                {showBookingForm ? 'Close Booking Form' : '+ Add Large Booking'}
+              </button>
+            </div>
+
+            {showBookingForm && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1.5fr 1.2fr 1fr 1fr auto',
+                  gap: 8,
+                  marginTop: 10,
+                }}
+              >
+                <input
+                  placeholder="Customer Name *"
+                  value={bookingName}
+                  onChange={(e) => setBookingName(e.target.value)}
+                />
+                <input
+                  placeholder="Mobile Number *"
+                  value={bookingMobile}
+                  onChange={(e) => setBookingMobile(e.target.value)}
+                />
+                <input
+                  type="date"
+                  value={bookingDate}
+                  onChange={(e) => setBookingDate(e.target.value)}
+                />
+                <input
+                  type="number"
+                  placeholder="Amount (BDT) *"
+                  value={bookingAmount}
+                  onChange={(e) => setBookingAmount(e.target.value)}
+                />
+                <button type="button" onClick={saveLargeBooking}>
+                  Save Booking
+                </button>
+              </div>
+            )}
           </div>
         </>
       )}
@@ -825,13 +937,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                 key={tag}
                 type="button"
                 onClick={() => setCashTag(tag)}
-                style={{
-                  padding: '6px 12px',
-                  fontWeight: cashTag === tag ? 700 : 400,
-                  border: '1px solid #9ca3af',
-                  borderRadius: 4,
-                  background: cashTag === tag ? '#dbeafe' : '#ffffff',
-                }}
+                style={tabButtonStyle(cashTag === tag)}
               >
                 {tag}
               </button>
@@ -858,8 +964,9 @@ export const AllPages: React.FC<AllPagesProps> = ({
               type="button"
               disabled={!isWritable}
               onClick={() => submitCashTx(page === 'cash_receive' ? 'receive' : 'payment')}
+              style={tabButtonStyle(true)}
             >
-              Save &amp; Print A5 Slip
+              Save
             </button>
           </div>
 
@@ -967,8 +1074,8 @@ export const AllPages: React.FC<AllPagesProps> = ({
               fontSize: 13,
             }}
           >
-            Prior-day cash transactions are locked for editing after day-end, and any previous day can be
-            selected below and printed on <strong>A4</strong>.
+            Opening cash is chained from the previous day&apos;s ending balance. Any prior day can be selected
+            and printed on <strong>A4</strong>.
           </div>
 
           <div
@@ -998,13 +1105,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                 key={d}
                 type="button"
                 onClick={() => setEodDate(d)}
-                style={{
-                  padding: '4px 10px',
-                  fontWeight: eodDate === d ? 700 : 400,
-                  background: eodDate === d ? '#dbeafe' : '#f9fafb',
-                  border: '1px solid #9ca3af',
-                  borderRadius: 4,
-                }}
+                style={tabButtonStyle(eodDate === d)}
               >
                 {d === today ? `Today (${d})` : d}
               </button>
@@ -1013,16 +1114,16 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 14 }}>
             <div>
-              Opening Cash ({eodDate}): <strong>{formatBDT(eodOpeningCash)}</strong>
+              Opening Cash ({eodDate}): <strong>{formatBDT(eodSummary.opening)}</strong>
             </div>
             <div>
-              Total Cash Receive: <strong>{formatBDT(eodReceiveSum)}</strong>
+              Total Cash Receive: <strong>{formatBDT(eodSummary.receive)}</strong>
             </div>
             <div>
-              Total Cash Payment: <strong>{formatBDT(eodPaymentSum)}</strong>
+              Total Cash Payment: <strong>{formatBDT(eodSummary.payment)}</strong>
             </div>
             <div>
-              End-of-Day Balance: <strong>{formatBDT(eodClosingCash)}</strong>
+              End-of-Day Balance: <strong>{formatBDT(eodSummary.closing)}</strong>
             </div>
           </div>
 
@@ -1040,7 +1141,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                 <span style={{ fontWeight: 700 }}>Status: {varianceLabel}</span>
               </>
             )}
-            <button type="button" onClick={handlePrintEodA4}>
+            <button type="button" onClick={handlePrintEodA4} style={tabButtonStyle(true)}>
               Print A4 EOD Report ({eodDate})
             </button>
           </div>
@@ -1129,13 +1230,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                 key={st}
                 type="button"
                 onClick={() => setSelectedServiceTab(st)}
-                style={{
-                  padding: '6px 10px',
-                  fontWeight: selectedServiceTab === st ? 700 : 400,
-                  background: selectedServiceTab === st ? '#dbeafe' : '#ffffff',
-                  border: '1px solid #9ca3af',
-                  borderRadius: 4,
-                }}
+                style={tabButtonStyle(selectedServiceTab === st)}
               >
                 {st}
               </button>
@@ -1198,8 +1293,8 @@ export const AllPages: React.FC<AllPagesProps> = ({
             </div>
           )}
 
-          <button type="button" disabled={!isWritable} onClick={() => submitTodoTask()}>
-            Add Task &amp; Print A5 Token
+          <button type="button" disabled={!isWritable} onClick={() => submitTodoTask()} style={tabButtonStyle(true)}>
+            Save Task
           </button>
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 18, marginBottom: 10 }}>
@@ -1208,10 +1303,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                 key={chip}
                 type="button"
                 onClick={() => setTaskStatusChip(chip)}
-                style={{
-                  fontWeight: taskStatusChip === chip ? 700 : 400,
-                  background: taskStatusChip === chip ? '#e0e7ff' : '#ffffff',
-                }}
+                style={tabButtonStyle(taskStatusChip === chip)}
               >
                 {chip.toUpperCase()}
               </button>
@@ -1247,6 +1339,19 @@ export const AllPages: React.FC<AllPagesProps> = ({
                       <td>{t.mobile_number}</td>
                       <td>{t.status.toUpperCase()}</td>
                       <td style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openA5Slip('SERVICE TOKEN SLIP', t.id.slice(0, 8).toUpperCase(), t.task_date, [
+                              { label: 'Service Type', value: t.service_type },
+                              { label: 'Customer', value: t.customer_name },
+                              { label: 'Mobile', value: t.mobile_number },
+                              { label: 'Status', value: t.status.toUpperCase() },
+                            ])
+                          }
+                        >
+                          Print Token
+                        </button>
                         {hasExtra && (
                           <button
                             type="button"
@@ -1293,105 +1398,217 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
       {page === 'calculators' && (
         <section className="no-print">
-          <h2>DPS &amp; Deposit Calculators</h2>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-            <button type="button" onClick={() => setCalcTab('dps')}>
-              DPS (Yearly Profit &amp; AIT)
+          <h2>DPS, FDR &amp; Monthly Profit Calculators</h2>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => setCalcTab('dps')} style={tabButtonStyle(calcTab === 'dps')}>
+              DPS (Month-Weighted Profit)
             </button>
-            <button type="button" onClick={() => setCalcTab('fdr')}>
-              FDR Calculator
+            <button type="button" onClick={() => setCalcTab('fdr')} style={tabButtonStyle(calcTab === 'fdr')}>
+              FDR (One-Time Deposit)
             </button>
-            <button type="button" onClick={() => setCalcTab('monthly')}>
+            <button
+              type="button"
+              onClick={() => setCalcTab('monthly')}
+              style={tabButtonStyle(calcTab === 'monthly')}
+            >
               Monthly Profit Scheme
             </button>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 12 }}>
-            <label>
-              Monthly Installment / Principal (BDT)
-              <input
-                type="number"
-                value={dpsInstallment}
-                onChange={(e) => setDpsInstallment(e.target.value)}
-                style={{ width: '100%' }}
-              />
-            </label>
-            <label>
-              Tenure (Years)
-              <input
-                type="number"
-                value={dpsYears}
-                onChange={(e) => setDpsYears(e.target.value)}
-                style={{ width: '100%' }}
-              />
-            </label>
-            <label>
-              Gross Annual Profit Rate (%)
-              <input
-                type="number"
-                step="0.1"
-                value={dpsGrossRate}
-                onChange={(e) => setDpsGrossRate(e.target.value)}
-                style={{ width: '100%' }}
-              />
-            </label>
-            <label>
-              AIT Deduction Rate (%)
-              <input
-                type="number"
-                step="0.1"
-                value={dpsAitRate}
-                onChange={(e) => setDpsAitRate(e.target.value)}
-                style={{ width: '100%' }}
-              />
-            </label>
-          </div>
+          {calcTab === 'dps' && (
+            <>
+              <div style={{ fontSize: 13, color: '#374151', marginBottom: 10 }}>
+                1st installment of each year earns 12/12 months profit, 2nd earns 11/12, ..., 12th earns 1/12
+                (AIT deducted on profit).
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 12 }}>
+                <label>
+                  Monthly Installment (BDT)
+                  <input
+                    type="number"
+                    value={dpsInstallment}
+                    onChange={(e) => setDpsInstallment(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  Tenure (Years)
+                  <input
+                    type="number"
+                    value={dpsYears}
+                    onChange={(e) => setDpsYears(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  Gross Annual Profit Rate (%)
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={dpsGrossRate}
+                    onChange={(e) => setDpsGrossRate(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  AIT Deduction Rate (%)
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={dpsAitRate}
+                    onChange={(e) => setDpsAitRate(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+              </div>
 
-          <div style={{ marginBottom: 12 }}>
-            <strong>Total Principal:</strong> {formatBDT(dpsSchedule.totalPrincipal)} |{' '}
-            <strong>Gross Profit:</strong> {formatBDT(dpsSchedule.totalGrossProfit)} |{' '}
-            <strong>Total AIT Deducted:</strong> {formatBDT(dpsSchedule.totalAitDeducted)} |{' '}
-            <strong>Net Profit:</strong> {formatBDT(dpsSchedule.totalNetProfit)} |{' '}
-            <strong>Net Maturity:</strong> {formatBDT(dpsSchedule.maturityAmount)}
-          </div>
+              <div style={{ marginBottom: 12 }}>
+                <strong>Total Principal:</strong> {formatBDT(dpsSchedule.totalPrincipal)} |{' '}
+                <strong>Gross Profit:</strong> {formatBDT(dpsSchedule.totalGrossProfit)} |{' '}
+                <strong>AIT Deducted:</strong> {formatBDT(dpsSchedule.totalAitDeducted)} |{' '}
+                <strong>Net Profit:</strong> {formatBDT(dpsSchedule.totalNetProfit)} |{' '}
+                <strong>Maturity Value:</strong> {formatBDT(dpsSchedule.maturityAmount)}
+              </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              openA4Report(
-                `${calcTab.toUpperCase()} QUOTATION SCHEDULE`,
-                `Gross Rate: ${dpsGrossRate}% | AIT Deducted Yearly: ${dpsAitRate}%`,
-                [
-                  { label: 'Total Principal', value: formatBDT(dpsSchedule.totalPrincipal) },
-                  { label: 'Total AIT Deducted', value: formatBDT(dpsSchedule.totalAitDeducted) },
-                  { label: 'Total Net Profit', value: formatBDT(dpsSchedule.totalNetProfit) },
-                  { label: 'Maturity Value', value: formatBDT(dpsSchedule.maturityAmount) },
-                ],
-                [
-                  {
-                    headers: [
-                      'Year',
-                      'Principal So Far',
-                      'Gross Profit',
-                      'AIT Deducted',
-                      'Net Profit',
-                      'Ending Balance',
+              <button
+                type="button"
+                onClick={() =>
+                  openA4Report(
+                    'DPS QUOTATION SCHEDULE (MONTH-WEIGHTED)',
+                    `Gross Rate: ${dpsGrossRate}% | AIT: ${dpsAitRate}%`,
+                    [
+                      { label: 'Total Principal', value: formatBDT(dpsSchedule.totalPrincipal) },
+                      { label: 'Total AIT Deducted', value: formatBDT(dpsSchedule.totalAitDeducted) },
+                      { label: 'Total Net Profit', value: formatBDT(dpsSchedule.totalNetProfit) },
+                      { label: 'Maturity Value', value: formatBDT(dpsSchedule.maturityAmount) },
                     ],
-                    rows: dpsSchedule.rows.map((r) => [
-                      `Year ${r.year}`,
-                      formatBDT(r.principalSoFar),
-                      formatBDT(r.grossProfit),
-                      formatBDT(r.aitDeducted),
-                      formatBDT(r.netProfit),
-                      formatBDT(r.endingBalance),
-                    ]),
-                  },
-                ]
-              )
-            }
-          >
-            Print A4 Quote
-          </button>
+                    [
+                      {
+                        headers: [
+                          'Year',
+                          'Principal So Far',
+                          'Gross Profit',
+                          'AIT Deducted',
+                          'Net Profit',
+                          'Ending Balance',
+                        ],
+                        rows: dpsSchedule.rows.map((r) => [
+                          `Year ${r.year}`,
+                          formatBDT(r.principalSoFar),
+                          formatBDT(r.grossProfit),
+                          formatBDT(r.aitDeducted),
+                          formatBDT(r.netProfit),
+                          formatBDT(r.endingBalance),
+                        ]),
+                      },
+                    ]
+                  )
+                }
+              >
+                Print A4 Quote
+              </button>
+            </>
+          )}
+
+          {calcTab === 'fdr' && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 12 }}>
+                <label>
+                  One-Time Initial Deposit (BDT)
+                  <input
+                    type="number"
+                    value={fdrDeposit}
+                    onChange={(e) => setFdrDeposit(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  Tenure
+                  <select
+                    value={fdrTenure}
+                    onChange={(e) => setFdrTenure(e.target.value)}
+                    style={{ width: '100%', padding: 4 }}
+                  >
+                    {FDR_TENURES.map((t) => (
+                      <option key={t.key} value={t.key}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Annual Profit Rate (%)
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={fdrRate}
+                    onChange={(e) => setFdrRate(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  AIT Deduction Rate (%)
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={fdrAit}
+                    onChange={(e) => setFdrAit(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <strong>Tenure:</strong> {fdrResult.tenureLabel} | <strong>Deposit:</strong>{' '}
+                {formatBDT(fdrResult.principal)} | <strong>Gross Profit:</strong> {formatBDT(fdrResult.grossProfit)}{' '}
+                | <strong>AIT:</strong> {formatBDT(fdrResult.aitDeducted)} | <strong>Net Profit:</strong>{' '}
+                {formatBDT(fdrResult.netProfit)} | <strong>Maturity:</strong> {formatBDT(fdrResult.maturity)}
+              </div>
+            </>
+          )}
+
+          {calcTab === 'monthly' && (
+            <>
+              <div style={{ fontSize: 13, color: '#374151', marginBottom: 10 }}>
+                One-time deposit with no fixed tenure — profit is paid every month.
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12 }}>
+                <label>
+                  One-Time Deposit (BDT)
+                  <input
+                    type="number"
+                    value={monthlyDeposit}
+                    onChange={(e) => setMonthlyDeposit(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  Annual Profit Rate (%)
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={monthlyRate}
+                    onChange={(e) => setMonthlyRate(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label>
+                  AIT Deduction Rate (%)
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={monthlyAit}
+                    onChange={(e) => setMonthlyAit(e.target.value)}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <strong>Gross Monthly Profit:</strong> {formatBDT(monthlyResult.grossMonthly)} |{' '}
+                <strong>Monthly AIT:</strong> {formatBDT(monthlyResult.aitMonthly)} |{' '}
+                <strong>Net Monthly Profit:</strong> {formatBDT(monthlyResult.netMonthly)}
+              </div>
+            </>
+          )}
         </section>
       )}
 
@@ -1419,6 +1636,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
               type="button"
               disabled={!isWritable}
               onClick={() => submitPnl(page === 'commissions' ? 'commission' : 'expense')}
+              style={tabButtonStyle(true)}
             >
               Save
             </button>
@@ -1457,6 +1675,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
           </p>
           <button
             type="button"
+            style={tabButtonStyle(true)}
             onClick={() =>
               openA4Report(
                 'MONTHLY PROFIT & LOSS STATEMENT',
@@ -1538,7 +1757,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
               />
             </label>
             <div style={{ alignSelf: 'end' }}>
-              <button type="submit" disabled={!isEditor}>
+              <button type="submit" disabled={!isEditor} style={tabButtonStyle(true)}>
                 Save Outlet Profile
               </button>
             </div>
@@ -1627,6 +1846,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
           <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
             <button
               type="button"
+              style={tabButtonStyle(true)}
               onClick={() =>
                 invokeSuperAdmin({
                   action: 'create_outlet',
@@ -1717,9 +1937,6 @@ export const AllPages: React.FC<AllPagesProps> = ({
           )}
 
           <h3>Created Outlets &amp; Paired Users ({allOutlets.length} Outlets)</h3>
-          <p style={{ fontSize: 13, color: '#4b5563' }}>
-            Click any outlet or user row to select it and extend its per-outlet subscription.
-          </p>
           <table width="100%" cellPadding={8} style={{ borderCollapse: 'collapse', marginBottom: 18 }}>
             <thead>
               <tr style={{ background: '#f3f4f6', textAlign: 'left' }}>
@@ -1854,8 +2071,8 @@ export const AllPages: React.FC<AllPagesProps> = ({
         <div className="print-only-report">
           <div style={{ borderBottom: '1.5px solid #000', paddingBottom: 8, marginBottom: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <strong style={{ fontSize: '13pt' }}>{outlet.outlet_name}</strong>
-              <strong style={{ fontSize: '12pt' }}>{outlet.bank_name}</strong>
+              <strong style={{ fontSize: '14pt' }}>{outlet.outlet_name}</strong>
+              <strong style={{ fontSize: '12.5pt' }}>{outlet.bank_name}</strong>
             </div>
             <div style={{ fontSize: '11pt', fontWeight: 700, marginTop: 4 }}>{a4ReportData.title}</div>
             <div style={{ fontSize: '9.5pt', color: '#374151' }}>{a4ReportData.subtitle}</div>

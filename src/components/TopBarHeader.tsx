@@ -1,25 +1,30 @@
-// src/components/TopBarHeader.tsx
 import React from 'react';
 
-interface Props {
+interface TopBarHeaderProps {
   outletName: string;
   bankName: string;
 }
 
-export const TopBarHeader: React.FC<Props> = ({ outletName, bankName }) => {
+export const TopBarHeader: React.FC<TopBarHeaderProps> = ({ outletName, bankName }) => {
   return (
     <header
+      className="no-print"
       style={{
-        padding: '12px 18px',
-        borderBottom: '1px solid #d1d5db',
-        background: '#ffffff',
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'center',
+        alignItems: 'baseline',
+        padding: '12px 20px',
+        background: '#ffffff',
+        borderBottom: '2px solid #cbd5e1',
+        gap: 16,
       }}
     >
-      <strong style={{ fontSize: '1.15rem', color: '#111827' }}>{outletName}</strong>
-      <span style={{ fontSize: '1.05rem', fontWeight: 600, color: '#1f2937' }}>{bankName}</span>
+      <div style={{ fontSize: '1.65rem', fontWeight: 800, color: '#0f172a', lineHeight: 1.2 }}>
+        {outletName}
+      </div>
+      <div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#1e3a8a', lineHeight: 1.2 }}>
+        {bankName}
+      </div>
     </header>
   );
 };
