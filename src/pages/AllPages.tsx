@@ -528,7 +528,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
     for (let y = 1; y <= years; y++) {
       const yearPrincipal = monthlyP * 12;
-      const grossProfit = monthlyP * grossR * yearWeightSum;
+      const grossProfit = cumulativeBalance * grossR + monthlyP * grossR * yearWeightSum;
       const aitDeducted = grossProfit * aitR;
       const netProfit = grossProfit - aitDeducted;
       cumulativeBalance += yearPrincipal + netProfit;
