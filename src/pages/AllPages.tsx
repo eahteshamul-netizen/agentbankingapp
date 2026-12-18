@@ -739,6 +739,50 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const [saDeleteConfirm, setSaDeleteConfirm] = useState('');
   const [selectedSaOutlet, setSelectedSaOutlet] = useState<OutletProfile | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>('monthly');
+  const [editingOutlet, setEditingOutlet] = useState<OutletProfile | null>(null);
+  const [editOutletName, setEditOutletName] = useState('');
+  const [editBankName, setEditBankName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editBranch, setEditBranch] = useState('');
+  const [editDistrict, setEditDistrict] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAddress, setEditAddress] = useState('');
+
+  const openEditOutlet = (o: OutletProfile) => {
+    setEditingOutlet(o);
+    setEditOutletName(o.outlet_name || '');
+    setEditBankName(o.bank_name || '');
+    setEditEmail(o.email_address || '');
+    setEditBranch(o.controlling_branch || '');
+    setEditDistrict(o.district || '');
+    setEditPhone(o.phone || '');
+    setEditAddress(o.address || '');
+  };
+
+  const saveEditedOutlet = async () => {
+    if (!editingOutlet) return;
+    setStatusMsg(null);
+    const { error } = await supabase
+      .from('outlets')
+      .update({
+        outlet_name: editOutletName.trim(),
+        bank_name: editBankName.trim(),
+        email_address: editEmail.trim(),
+        controlling_branch: editBranch.trim(),
+        district: editDistrict.trim() || null,
+        phone: editPhone.trim() || null,
+        address: editAddress.trim() || null,
+      })
+      .eq('outlet_id', editingOutlet.outlet_id);
+
+    if (error) {
+      setStatusMsg(error.message);
+      return;
+    }
+    setStatusMsg(`Updated outlet ${editingOutlet.outlet_id}.`);
+    setEditingOutlet(null);
+    await onRefresh();
+  };
 
   const invokeSuperAdmin = async (payload: Record<string, unknown>) => {
     const { data, error } = await supabase.functions.invoke('super-admin-manage', {
@@ -2024,6 +2068,24 @@ export const AllPages: React.FC<AllPagesProps> = ({
             </div>
           )}
 
+                    {editingOutlet && (
+            <div style={{ padding: 12, marginBottom: 16, border: '1px solid #0f766e', borderRadius: 6, background: '#f0fdfa' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                <strong>Edit Outlet Details: {editingOutlet.outlet_id}</strong>
+                <button type="button" onClick={() => setEditingOutlet(null)}>Cancel</button>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 10 }}>
+                <input placeholder="Outlet Name" value={editOutletName} onChange={(e) => setEditOutletName(e.target.value)} />
+                <input placeholder="Bank Name" value={editBankName} onChange={(e) => setEditBankName(e.target.value)} />
+                <input placeholder="Email Address" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
+                <input placeholder="Controlling Branch" value={editBranch} onChange={(e) => setEditBranch(e.target.value)} />
+                <input placeholder="District" value={editDistrict} onChange={(e) => setEditDistrict(e.target.value)} />
+                <input placeholder="Phone / Mobile" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+                <input placeholder="Address" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} style={{ gridColumn: 'span 2' }} />
+              </div>
+              <button type="button" style={tabButtonStyle(true)} onClick={saveEditedOutlet}>Save Outlet Changes</button>
+            </div>
+          )}
           <h3>Created Outlets &amp; Paired Users ({allOutlets.length} Outlets)</h3>
           <table width="100%" cellPadding={8} style={{ borderCollapse: 'collapse', marginBottom: 18 }}>
             <thead>
@@ -2034,6 +2096,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                 <th>Maker &amp; Editor IDs</th>
                 <th>Plan &amp; Expiry</th>
                 <th>Status</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -2077,6 +2140,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                       </div>
                     </td>
                     <td>{o.status.toUpperCase()}</td>
+                    <td onClick={(e) => e.stopPropagation()}><button type="button" onClick={() => openEditOutlet(o)}>Edit</button></td>
                   </tr>
                 );
               })}
