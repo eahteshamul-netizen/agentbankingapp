@@ -178,8 +178,27 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const [bookingMobile, setBookingMobile] = useState('');
   const [bookingDate, setBookingDate] = useState(today);
   const [bookingAmount, setBookingAmount] = useState('');
+  const [editingBookingId, setEditingBookingId] = useState<string | null>(null);
   const [showBookingForm, setShowBookingForm] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const startAddOrEditBooking = (row?: LargeWithdrawalRow) => {
+    if (row) {
+      setEditingBookingId(row.id);
+      setBookingName(row.customer_name);
+      setBookingMobile(row.mobile_number);
+      setBookingDate(row.expected_date);
+      setBookingAmount(String(row.amount));
+      setShowBookingForm(true);
+    } else {
+      setEditingBookingId(null);
+      setBookingName('');
+      setBookingMobile('');
+      setBookingDate(today);
+      setBookingAmount('');
+      setShowBookingForm((v) => !v);
+    }
+  };
 
   const saveLargeBooking = async () => {
     setStatusMsg(null);
@@ -192,24 +211,56 @@ export const AllPages: React.FC<AllPagesProps> = ({
       setStatusMsg('Enter customer name, mobile number, and positive booking amount.');
       return;
     }
-    const { error } = await supabase.from('large_withdrawal_bookings').insert({
-      outlet_id: outlet.outlet_id,
+
+    const payload = {
       customer_name: bookingName.trim(),
       mobile_number: bookingMobile.trim(),
       expected_date: bookingDate || today,
       amount: amt,
-      status: 'pending',
-      created_by: user.user_id,
-    });
+    };
+
+    const query = editingBookingId
+      ? supabase.from('large_withdrawal_bookings').update(payload).eq('id', editingBookingId)
+      : supabase.from('large_withdrawal_bookings').insert({
+          outlet_id: outlet.outlet_id,
+          ...payload,
+          status: 'pending',
+          created_by: user.user_id,
+        });
+
+    const { error } = await query;
     if (error) {
       setStatusMsg(error.message);
       return;
     }
+    setEditingBookingId(null);
     setBookingName('');
     setBookingMobile('');
     setBookingAmount('');
     setShowBookingForm(false);
     setStatusMsg('Large withdrawal booking saved.');
+    await onRefresh();
+  };
+
+  const completeAndDeleteBooking = async (bookingId: string) => {
+    setStatusMsg(null);
+    if (!isWritable) {
+      setStatusMsg('Outlet subscription is expired or suspended.');
+      return;
+    }
+    const { error } = await supabase
+      .from('large_withdrawal_bookings')
+      .delete()
+      .eq('id', bookingId);
+    if (error) {
+      setStatusMsg(error.message);
+      return;
+    }
+    if (editingBookingId === bookingId) {
+      setEditingBookingId(null);
+      setShowBookingForm(false);
+    }
+    setStatusMsg('Large withdrawal booking marked DONE and removed.');
     await onRefresh();
   };
 
@@ -812,36 +863,77 @@ export const AllPages: React.FC<AllPagesProps> = ({
           <div
             className="no-print"
             style={{
-              border: '1px solid #cbd5e1',
+              border: '1px solid #fca5a5',
               borderRadius: 6,
               padding: 10,
               marginBottom: 16,
-              background: '#f8fafc',
+              background: '#fef2f2',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <div style={{ fontSize: 13 }}>
-                <strong>Large Withdrawal Pre-Booking (Advance Reminder Only):</strong>{' '}
-                {bookings.length === 0
-                  ? 'No upcoming large withdrawal bookings.'
-                  : bookings
-                      .map(
-                        (b) =>
-                          `${b.customer_name} (${b.mobile_number}) - ${formatBDT(b.amount)} on ${
-                            b.expected_date
-                          } [${b.status}]`
-                      )
-                      .join(' | ')}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '1rem', fontWeight: 700, color: '#b91c1c' }}>
+                Large Withdrawal Pre-Booking (Advance Reminder Only):
               </div>
               <button
                 type="button"
                 disabled={!isWritable}
-                onClick={() => setShowBookingForm((v) => !v)}
+                onClick={() => startAddOrEditBooking()}
                 style={tabButtonStyle(showBookingForm)}
               >
-                {showBookingForm ? 'Close Booking Form' : '+ Add Large Booking'}
+                Add / Edit
               </button>
             </div>
+
+            {bookings.length === 0 ? (
+              <div style={{ fontSize: '0.95rem', color: '#b91c1c', marginTop: 6 }}>
+                No upcoming large withdrawal bookings.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                {bookings.map((b) => (
+                  <div
+                    key={b.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '6px 10px',
+                      background: '#ffffff',
+                      border: '1px solid #fecaca',
+                      borderRadius: 4,
+                      color: '#b91c1c',
+                      fontSize: '0.95rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <span>
+                      {b.customer_name} ({b.mobile_number}) - {formatBDT(b.amount)} on {b.expected_date}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" onClick={() => startAddOrEditBooking(b)}>
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isWritable}
+                        onClick={() => completeAndDeleteBooking(b.id)}
+                        style={{
+                          background: '#b91c1c',
+                          color: '#ffffff',
+                          border: '1px solid #991b1b',
+                          borderRadius: 4,
+                          padding: '3px 10px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {showBookingForm && (
               <div
@@ -874,7 +966,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
                   onChange={(e) => setBookingAmount(e.target.value)}
                 />
                 <button type="button" onClick={saveLargeBooking}>
-                  Save Booking
+                  {editingBookingId ? 'Update Booking' : 'Save Booking'}
                 </button>
               </div>
             )}
@@ -1403,26 +1495,22 @@ export const AllPages: React.FC<AllPagesProps> = ({
           <h2>DPS, FDR &amp; Monthly Profit Calculators</h2>
           <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
             <button type="button" onClick={() => setCalcTab('dps')} style={tabButtonStyle(calcTab === 'dps')}>
-              DPS (Month-Weighted Profit)
+              DPS Calculator
             </button>
             <button type="button" onClick={() => setCalcTab('fdr')} style={tabButtonStyle(calcTab === 'fdr')}>
-              FDR (One-Time Deposit)
+              FDR Calculator
             </button>
             <button
               type="button"
               onClick={() => setCalcTab('monthly')}
               style={tabButtonStyle(calcTab === 'monthly')}
             >
-              Monthly Profit Scheme
+              Monthly Profit
             </button>
           </div>
 
           {calcTab === 'dps' && (
             <>
-              <div style={{ fontSize: 13, color: '#374151', marginBottom: 10 }}>
-                1st installment of each year earns 12/12 months profit, 2nd earns 11/12, ..., 12th earns 1/12
-                (AIT deducted on profit).
-              </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 12 }}>
                 <label>
                   Monthly Installment (BDT)
@@ -1570,9 +1658,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
           {calcTab === 'monthly' && (
             <>
-              <div style={{ fontSize: 13, color: '#374151', marginBottom: 10 }}>
-                One-time deposit with no fixed tenure — profit is paid every month.
-              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12 }}>
                 <label>
                   One-Time Deposit (BDT)
