@@ -1,76 +1,51 @@
-/* src/styles/print.css */
 .print-only-slip,
 .print-only-report {
   display: none;
 }
 
 @media print {
-  body * {
-    visibility: hidden;
+  * {
+    box-sizing: border-box;
   }
 
   .no-print {
     display: none !important;
   }
 
-  /* A5 Customer Receipt / Token Slip Mode */
-  body.print-mode-a5 .print-only-slip,
-  body.print-mode-a5 .print-only-slip * {
-    visibility: visible;
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    width: 100%;
   }
 
   body.print-mode-a5 .print-only-slip {
-    display: block;
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 148mm;
-    min-height: 210mm;
-    padding: 8mm;
-    background: #ffffff;
-    color: #111827;
-    font-family: Arial, sans-serif;
-    font-size: 11pt;
+    display: block !important;
+    width: 100%;
+    max-width: 140mm;
+    margin: 0 auto;
+    padding: 6mm;
+    color: #000000;
+    overflow: hidden;
   }
 
-  /* A4 Full Report Mode (EOD, Calculators, Monthly P&L) */
-  body.print-mode-a4 .print-only-report,
-  body.print-mode-a4 .print-only-report * {
-    visibility: visible;
+  body.print-mode-a5 .print-only-report {
+    display: none !important;
   }
 
   body.print-mode-a4 .print-only-report {
-    display: block;
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 210mm;
-    padding: 10mm;
-    background: #ffffff;
-    color: #111827;
-    font-family: Arial, sans-serif;
-    font-size: 10pt;
+    display: block !important;
+    width: 100%;
+    padding: 8mm;
+    color: #000000;
   }
-}
 
-@page {
-  margin: 10mm;
-}
+  body.print-mode-a4 .print-only-slip {
+    display: none !important;
+  }
 
-@page a5_slip {
-  size: A5 portrait;
-  margin: 8mm;
-}
-
-@page a4_report {
-  size: A4 portrait;
-  margin: 10mm;
-}
-
-body.print-mode-a5 {
-  page: a5_slip;
-}
-
-body.print-mode-a4 {
-  page: a4_report;
+  @page {
+    margin: 8mm;
+  }
 }

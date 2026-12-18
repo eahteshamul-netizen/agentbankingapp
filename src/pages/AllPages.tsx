@@ -1003,8 +1003,10 @@ export const AllPages: React.FC<AllPagesProps> = ({
                             [
                               { label: 'Type', value: row.quick_tag },
                               { label: 'Customer Ref', value: row.customer_ref || '-' },
+                              { label: 'Denominations', value: formatNoteBreakdown(row.notes) },
                               { label: 'Total Notes', value: String(row.total_notes) },
                               { label: 'Total Amount', value: formatBDT(row.total_amount) },
+                              { label: 'Remarks', value: row.description || '-' },
                             ]
                           )
                         }
@@ -2037,14 +2039,31 @@ export const AllPages: React.FC<AllPagesProps> = ({
               Ref: <strong>{a5SlipData.refNo}</strong> | Date: {a5SlipData.dateStr}
             </div>
           </div>
-          <table width="100%" cellPadding={4} style={{ borderCollapse: 'collapse', fontSize: '10pt' }}>
+          <table
+            style={{
+              width: '100%',
+              tableLayout: 'fixed',
+              borderCollapse: 'collapse',
+              fontSize: '9.5pt',
+            }}
+          >
             <tbody>
               {a5SlipData.lines.map((line) => (
                 <tr key={line.label} style={{ borderBottom: '1px dashed #9ca3af' }}>
-                  <td>
+                  <td style={{ width: '34%', padding: '5px 4px', verticalAlign: 'top' }}>
                     <strong>{line.label}</strong>
                   </td>
-                  <td style={{ textAlign: 'right' }}>{line.value}</td>
+                  <td
+                    style={{
+                      width: '66%',
+                      padding: '5px 4px',
+                      textAlign: 'right',
+                      overflowWrap: 'anywhere',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {line.value}
+                  </td>
                 </tr>
               ))}
             </tbody>
