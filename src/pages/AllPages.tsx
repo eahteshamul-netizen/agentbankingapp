@@ -2116,9 +2116,18 @@ export const AllPages: React.FC<AllPagesProps> = ({
       {a5SlipData && (
         <div className="print-only-slip">
           <div style={{ textAlign: 'center', borderBottom: '1px solid #000', paddingBottom: 6 }}>
-            <div style={{ fontWeight: 700, fontSize: '13pt' }}>{outlet.outlet_name}</div>
-            <div style={{ fontWeight: 600 }}>{outlet.bank_name}</div>
-            <div style={{ fontSize: '10pt', marginTop: 4 }}>{a5SlipData.title}</div>
+            <div style={{ fontWeight: 800, fontSize: '13.5pt' }}>{outlet.outlet_name}</div>
+            <div style={{ fontWeight: 700, fontSize: '10.5pt' }}>{outlet.bank_name}</div>
+            {outlet.controlling_branch && (
+              <div style={{ fontSize: '9pt' }}>Branch: {outlet.controlling_branch}</div>
+            )}
+            {outlet.address && (
+              <div style={{ fontSize: '8.8pt' }}>{outlet.address}</div>
+            )}
+            {outlet.phone && (
+              <div style={{ fontSize: '8.8pt' }}>Mobile: {outlet.phone}</div>
+            )}
+            <div style={{ fontSize: '10pt', fontWeight: 700, marginTop: 5 }}>{a5SlipData.title}</div>
           </div>
           <div style={{ fontSize: '9.5pt', margin: '8px 0' }}>
             <div>
