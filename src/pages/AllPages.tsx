@@ -710,7 +710,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
         email_address: profEmail.trim(),
         controlling_branch: profBranch.trim(),
         initial_cash: Number(profInitialCash) || 0,
-        low_cash_threshold: Number(profLowCash) || 0,
+        low_cash_threshold: 300000,
       })
       .eq('outlet_id', outlet.outlet_id);
     if (error) {
@@ -898,7 +898,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
               <div style={{ fontSize: 12, color: '#4b5563' }}>Today&apos;s Net Cash Flow (In - Out)</div>
               <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{formatBDT(todayNetCashFlow)}</div>
             </div>
-            <div style={{ border: '1px solid #d1d5db', borderRadius: 6, padding: 12, background: '#fff' }}>
+            <div role="button" tabIndex={0} onClick={() => { if (typeof onNavigateTab === 'function') onNavigateTab('todo'); else if (typeof setTab === 'function') setTab('todo'); }} style={{ cursor: 'pointer', border: '1px solid #d1d5db', borderRadius: 6, padding: 12, background: '#fff' }}>
               <div style={{ fontSize: 12, color: '#4b5563' }}>Pending To Do Tasks</div>
               <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{pendingTaskCount}</div>
             </div>
