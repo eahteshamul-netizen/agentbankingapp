@@ -181,6 +181,34 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const [editingBookingId, setEditingBookingId] = useState<string | null>(null);
   const [showBookingForm, setShowBookingForm] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const isSubSuperAdmin = user.role === 'sub_super_admin';
+  const [subAdminAssignedOutlets, setSubAdminAssignedOutlets] = useState<OutletProfile[]>([]);
+  const [activeSubOutletId, setActiveSubOutletId] = useState<string>(outlet.outlet_id);
+
+  const loadSubAdminOutlets = async () => {
+    if (!isSubSuperAdmin) return;
+    const { data: mappings } = await supabase
+      .from('sub_admin_outlets')
+      .select('outlet_id')
+      .eq('user_id', user.user_id);
+
+    const ids = (mappings || []).map((m: { outlet_id: string }) => m.outlet_id);
+    if (ids.length === 0) {
+      setSubAdminAssignedOutlets([]);
+      return;
+    }
+    const { data: outletRows } = await supabase
+      .from('outlets')
+      .select('*')
+      .in('outlet_id', ids);
+
+    if (outletRows && outletRows.length > 0) {
+      setSubAdminAssignedOutlets(outletRows as OutletProfile[]);
+      if (!ids.includes(activeSubOutletId)) {
+        setActiveSubOutletId(outletRows[0].outlet_id);
+      }
+    }
+  };
 
   const startAddOrEditBooking = (row?: LargeWithdrawalRow) => {
     if (row) {
