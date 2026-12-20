@@ -898,7 +898,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
               <div style={{ fontSize: 12, color: '#4b5563' }}>Today&apos;s Net Cash Flow (In - Out)</div>
               <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{formatBDT(todayNetCashFlow)}</div>
             </div>
-            <div role="button" tabIndex={0} onClick={() => { if (typeof onNavigateTab === 'function') onNavigateTab('todo'); else if (typeof setTab === 'function') setTab('todo'); }} style={{ cursor: 'pointer', border: '1px solid #d1d5db', borderRadius: 6, padding: 12, background: '#fff' }}>
+            <div role="button" tabIndex={0} onClick={() => { window.dispatchEvent(new CustomEvent('agent-navigate-tab', { detail: 'todo_task' })); }} style={{ cursor: 'pointer', border: '1px solid #d1d5db', borderRadius: 6, padding: 12, background: '#fff' }}>
               <div style={{ fontSize: 12, color: '#4b5563' }}>Pending To Do Tasks</div>
               <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{pendingTaskCount}</div>
             </div>
