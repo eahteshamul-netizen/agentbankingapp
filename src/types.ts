@@ -19,17 +19,17 @@ export type CashPaymentTag =
 
 export const TODO_SERVICE_TYPES = [
   'Clearing Cheque',
+  'New Account Open',
   'Debit/ATM Card Request',
-  'Signcard Update',
-  'Nominee Change',
-  'KYC Update',
   'Mobile Number Change',
   'Biometric Change',
   'Standing Instructions',
   'Account Title/Address Change',
   'Activate Irregular/Dormant Account',
   'Close Deceased Account',
-  'New Account Open',
+  'Signcard Update',
+  'Nominee Change',
+  'KYC Update',
   'Others',
 ] as const;
 
