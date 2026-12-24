@@ -905,8 +905,48 @@ export const AllPages: React.FC<AllPagesProps> = ({
     boxShadow: active ? '0 0 0 2px #bfdbfe' : 'none',
   });
 
+  const getExpiryInfo = () => {
+    const rawExpiry =
+      (outlet as any)?.subscription_expires_at ||
+      (outlet as any)?.subscription_end_date ||
+      (outlet as any)?.expiry_date ||
+      "";
+    if (!rawExpiry) return { rawExpiry: "", dateStr: "Not set", daysLeft: null as number | null };
+    const dateStr = String(rawExpiry).slice(0, 10);
+    const todayDhaka = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+    const nowDhaka = new Date(todayDhaka + "T00:00:00+06:00");
+    const expDate = new Date(dateStr + "T00:00:00+06:00");
+    if (Number.isNaN(expDate.getTime())) return { rawExpiry, dateStr, daysLeft: null as number | null };
+    const daysLeft = Math.ceil((expDate.getTime() - nowDhaka.getTime()) / (1000 * 60 * 60 * 24));
+    return { rawExpiry, dateStr, daysLeft };
+  };
+
   return (
     <div style={{ padding: 18 }}>
+      {(() => {
+        const { dateStr, daysLeft } = getExpiryInfo();
+        if (daysLeft === null || daysLeft > 1) return null;
+        return (
+          <div
+            className="no-print"
+            style={{
+              background: "#fef2f2",
+              border: "2px solid #dc2626",
+              color: "#dc2626",
+              borderRadius: 8,
+              padding: "10px 14px",
+              marginBottom: 14,
+              fontWeight: 700,
+            }}
+          >
+            {daysLeft < 0
+              ? `Subscription expired on ${dateStr}. Please renew immediately.`
+              : daysLeft === 0
+                ? `Subscription expires TODAY (${dateStr}). Please renew immediately.`
+                : `Subscription expires TOMORROW (${dateStr}). Please renew to avoid interruption.`}
+          </div>
+        );
+      })()}
       {!isSuperAdmin && (
         <>
           <div

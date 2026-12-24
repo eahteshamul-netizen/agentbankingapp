@@ -273,7 +273,7 @@ export default function App() {
             type="button"
             onClick={() => setPage(item.key)}
             style={{
-              padding: '6px 10px',
+              padding: '9px 15px',
               fontWeight: page === item.key ? 700 : 400,
               background: page === item.key ? '#dbeafe' : '#f9fafb',
               border: '1px solid #d1d5db',
@@ -289,7 +289,7 @@ export default function App() {
             await supabase.auth.signOut();
             setUser(null);
           }}
-          style={{ marginLeft: 'auto', padding: '6px 10px' }}
+          style={{ marginLeft: 'auto', padding: '9px 15px' }}
         >
           Sign Out
         </button>
