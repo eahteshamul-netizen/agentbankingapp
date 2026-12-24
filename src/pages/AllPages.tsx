@@ -35,6 +35,7 @@ export type PageKey =
   | 'expenses'
   | 'monthly_pnl'
   | 'profile'
+  | 'user_guide'
   | 'super_admin';
 
 interface AllPagesProps {
@@ -2352,6 +2353,83 @@ export const AllPages: React.FC<AllPagesProps> = ({
           )}
         </div>
       )}
-    </div>
+          {page === 'user_guide' && (
+        <div style={{ background: '#fff', border: '1px solid #d1d5db', borderRadius: 8, padding: 20, lineHeight: 1.7 }}>
+          <h2 style={{ marginTop: 0 }}>এজেন্ট ব্যাংকিং অ্যাকাউন্টিং সিস্টেম — ইউজার ব্যবহার নির্দেশিকা</h2>
+          <p>এই নির্দেশিকাটি আপনার আউটলেটের দৈনন্দিন ক্যাশ ব্যবস্থাপনা, ইওডি (EOD) মিলকরণ, সার্ভিস টোকেন/টু-ডু কিউ, ক্যালকুলেটর এবং রিপোর্টিং সহজে ব্যবহার করার জন্য তৈরি।</p>
+
+          <h3>১. লগইন, ভূমিকা ও ড্যাশবোর্ড ওভারভিউ</h3>
+          <ul>
+            <li><strong>লগইন ও হেডার:</strong> আপনার নির্ধারিত অ্যাকাউন্ট দিয়ে সাইন ইন করলে উপরে মূল ট্যাবগুলো এবং ডানদিকে <strong>Sign Out</strong> বাটন দেখা যায়।</li>
+            <li><strong>মাল্টি-আউটলেট ভিউ (Sub Super-Admin):</strong> একাধিক আউটলেটের মালিক বা তত্ত্বাবধায়কদের জন্য নির্ধারিত রিড-ওনলি ভিউতে অ্যাসাইন করা আউটলেটগুলোর তথ্য দেখা যায়, তবে কোনো এডিট, ডিলিট বা আউটলেট তথ্য পরিবর্তনের সুযোগ থাকে না।</li>
+            <li><strong>ড্যাশবোর্ড কার্ডসমূহ:</strong> Current Drawer Cash, Today&apos;s Net Cash Flow (In - Out) এবং Pending To Do Tasks (ক্লিক করলে টু-ডু টাস্কে যাওয়া যায়)।</li>
+            <li><strong>Large Withdrawal Pre-Booking:</strong> বড় অঙ্কের টাকা উত্তোলনের অগ্রিম রিমাইন্ডার Add / Edit, Edit বা Done দিয়ে পরিচালনা করা যায়।</li>
+          </ul>
+
+          <h3>২. ধাপে ধাপে সব ট্যাবের ব্যবহার</h3>
+          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 16 }}>
+            <thead>
+              <tr>
+                <th style={{ border: '1px solid #d1d5db', padding: 8, textAlign: 'left' }}>ট্যাব</th>
+                <th style={{ border: '1px solid #d1d5db', padding: 8, textAlign: 'left' }}>মূল কাজ</th>
+                <th style={{ border: '1px solid #d1d5db', padding: 8, textAlign: 'left' }}>কখন ব্যবহার করবেন</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>Cash Receive</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>গ্রাহকের কাছ থেকে টাকা জমা নেওয়া</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>ডিপোজিট, বিল বা নগদ প্রাপ্তির সময়</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>Cash Payment</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>গ্রাহককে নগদ টাকা প্রদান করা</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>উইথড্র বা নগদ পরিশোধের সময়</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>EOD Cash Drawer</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>ওপেনিং, রিসিভ, পেমেন্ট ও ফিজিক্যাল ক্যাশ যাচাই</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>দিনশেষে হিসাব মেলানো ও A4 রিপোর্ট প্রিন্টে</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>To Do Task</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>সার্ভিস রিকোয়েস্ট, টোকেন তৈরি ও স্ট্যাটাস আপডেট</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>চেক ক্লিয়ারিং, নতুন অ্যাকাউন্ট ও অন্যান্য সেবায়</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>DPS &amp; Calculators</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>DPS, FDR ও মাসিক মুনাফার হিসাব ও কোট প্রিন্ট</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>সম্ভাব্য মুনাফা/ম্যাচুরিটি জানানোর সময়</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>Commission / Income</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>কমিশন ও অতিরিক্ত আয় লিপিবদ্ধ করা</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>ব্যাংক/সার্ভিস কমিশন এন্ট্রির সময়</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>Operational Expenses</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>আউটলেটের দৈনন্দিন খরচ যুক্ত করা</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>ভাড়া, বিদ্যুৎ, বেতন বা অন্যান্য খরচে</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>Monthly P&amp;L</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>মাসিক লাভ-ক্ষতির সারসংক্ষেপ দেখা</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>মাসিক ক্লোজিং ও পর্যালোচনার সময়</td></tr>
+              <tr><td style={{ border: '1px solid #d1d5db', padding: 8 }}>Outlet &amp; Profile</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>আউটলেটের তথ্য ও অ্যালার্ট নীতি দেখা/সংরক্ষণ</td><td style={{ border: '1px solid #d1d5db', padding: 8 }}>আউটলেট পরিচিতি আপডেট করার সময়</td></tr>
+            </tbody>
+          </table>
+
+          <h4>ক. Cash Receive ও Cash Payment</h4>
+          <ol>
+            <li>গ্রাহকের রেফারেন্স বা অ্যাকাউন্ট নম্বর ও সার্ভিসের ধরন নির্বাচন করুন।</li>
+            <li>নোটের হিসাব (Denomination grid) অনুযায়ী টাকা বসান।</li>
+            <li>এন্ট্রি যাচাই করে সেভ করুন।</li>
+          </ol>
+
+          <h4>খ. EOD Cash Drawer</h4>
+          <ol>
+            <li>কাঙ্ক্ষিত তারিখ নির্বাচন করুন (Today বা আগের কোনো দিন)।</li>
+            <li>Opening Cash, Total Cash Receive ও Total Cash Payment মিলিয়ে দেখুন।</li>
+            <li>Actual Physical Cash Counted (BDT) লিখে Print A4 EOD Report প্রিন্ট করুন।</li>
+          </ol>
+
+          <h4>গ. To Do Task (সার্ভিস কিউ ও প্রিন্ট টোকেন)</h4>
+          <ol>
+            <li>সেবার ধরন বেছে নিন: Clearing Cheque, New Account Open, Debit/ATM Card Request, Mobile Number Change, Biometric Change, Standing Instructions, Account Title/Address Change, Activate Irregular/Dormant Account, Close Deceased Account, Signcard Update, Nominee Change, KYC Update, Others।</li>
+            <li>গ্রাহকের তথ্য, Initial Deposit অথবা Cheque Amount, Bank, Cheque No, Cheque Date পূরণ করুন।</li>
+            <li>Print Token দিয়ে SERVICE TOKEN SLIP প্রিন্ট করুন এবং কাজ শেষে PENDING থেকে DONE করুন।</li>
+          </ol>
+
+          <h4>ঘ. DPS &amp; Calculators</h4>
+          <ol>
+            <li>DPS Calculator, FDR Calculator বা Monthly Profit নির্বাচন করুন।</li>
+            <li>কিস্তি/মূলধন, মেয়াদ ও গ্রস মুনাফার হার দিন।</li>
+            <li>AIT Deduction Rate (%) ডিফল্ট 15% থাকে; প্রয়োজনে এডিট করে Print A4 Quote প্রিন্ট করুন।</li>
+          </ol>
+
+          <h4>ঙ. Commission / Income, Operational Expenses ও Monthly P&amp;L</h4>
+          <p>কমিশন/আয় ও দৈনন্দিন খরচ আলাদাভাবে এন্ট্রি করুন; মাসিক নিট অবস্থান দেখতে Monthly P&amp;L ব্যবহার করুন।</p>
+
+          <h4>চ. Outlet &amp; Profile</h4>
+          <p>Outlet ID, Outlet Name, Bank Name, Email Address ও Controlling Branch সংরক্ষণ করুন। Day-1 Opening Cash আলাদাভাবে নেওয়া হয় না এবং Low-Cash Alert Threshold ৳300,000.00 (Fixed) নির্ধারিত।</p>
+
+          <h3>৩. দৈনন্দিন কাজের ভালো অভ্যাস</h3>
+          <ul>
+            <li>কাজ শেষে EOD Cash Drawer না মেলালে ঘাটতি বা অতিরিক্ত ক্যাশ দ্রুত ধরা পড়ে না।</li>
+            <li>টোকেন প্রিন্ট করার আগেই চেকের নম্বর, তারিখ ও প্রাথমিক জমার অঙ্ক মিলিয়ে নিন।</li>
+            <li>নিরাপত্তার স্বার্থে শিফট বা দিন শেষে Sign Out করুন।</li>
+          </ul>
+        </div>
+      )}
+</div>
   );
 };
