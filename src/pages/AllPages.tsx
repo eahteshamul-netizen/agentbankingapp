@@ -85,6 +85,25 @@ export const AllPages: React.FC<AllPagesProps> = ({
   allUsers = [],
   onRefresh,
 }) => {
+const getDhakaTodayStr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
+const normalizeExpiryISO = (outlet: any): string => {
+  const raw = outlet?.subscription_expires_at || outlet?.subscription_end_date || outlet?.expiry_date || outlet?.expires_at || '';
+  if (!raw) return '';
+  const s = String(raw).trim();
+  const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const us = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (us) return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
+  return s.slice(0, 10);
+};
+const getOutletEffectiveStatus = (outlet: any): 'ACTIVE' | 'EXPIRED' | 'SUSPENDED' => {
+  const rawStatus = String(outlet?.status || outlet?.subscription_status || '').toUpperCase();
+  if (rawStatus === 'SUSPENDED' || outlet?.is_suspended) return 'SUSPENDED';
+  const exp = normalizeExpiryISO(outlet);
+  if (exp && /^\d{4}-\d{2}-\d{2}$/.test(exp) && exp < getDhakaTodayStr()) return 'EXPIRED';
+  return 'ACTIVE';
+};
+
   const today = todayISO();
   const isEditor = user.role === 'editor';
   const isSuperAdmin = user.role === 'super_admin';
@@ -921,6 +940,16 @@ export const AllPages: React.FC<AllPagesProps> = ({
     return { rawExpiry, dateStr, daysLeft };
   };
 
+  const effectiveOutletStatus = getOutletEffectiveStatus(outlet);
+  if (!isSuperAdmin && (!isWritable || effectiveOutletStatus !== 'ACTIVE')) {
+    return (
+      <div style={{ padding: 24 }}>
+        <div style={{ background: '#fef2f2', border: '2px solid #dc2626', color: '#dc2626', borderRadius: 8, padding: '16px 18px', fontWeight: 700, fontSize: 15 }}>
+          Outlet trial/subscription expired or outlet suspended — write & edit operations are locked. Contact Super-Admin to renew subscription.
+        </div>
+      </div>
+    );
+  }
   return (
     <div style={{ padding: 18 }}>
       {(() => {
