@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { formatGmt6DateTime, getGmt6TimeInputValue } from '../utils/gmt6Time';
 import { supabase } from '../lib/supabase';
 import {
   CASH_PAYMENT_TAGS,
@@ -331,6 +332,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
   const [customerRef, setCustomerRef] = useState('');
   const [cashDesc, setCashDesc] = useState('');
   const [cashNotes, setCashNotes] = useState<NoteCounts>(emptyNotes());
+  const [cashEntryTime, setCashEntryTime] = useState<string>(() => getGmt6TimeInputValue());
   const [dupWarning, setDupWarning] = useState<string | null>(null);
   const [editingCashId, setEditingCashId] = useState<string | null>(null);
   const [editReason, setEditReason] = useState('');
