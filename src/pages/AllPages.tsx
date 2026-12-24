@@ -1115,13 +1115,29 @@ export const AllPages: React.FC<AllPagesProps> = ({
             <input
               placeholder="Customer Ref / Mobile Number"
               value={customerRef}
-              onChange={(e) = list="cash-ref-suggestions" list="cash-ref-suggestions"> setCustomerRef(e.target.value)}
-            />
+              onChange={(e) => setCustomerRef(e.target.value)} list="cash-ref-suggestions"/>
+<datalist id="cash-ref-suggestions">
+  {Array.from(new Set(
+    [...(receives || []), ...(payments || [])]
+      .flatMap((r: any) => [r.customer_ref, r.customerRef, r.mobile_number, r.mobile, r.phone])
+      .filter(Boolean)
+  )).slice(0, 100).map((val: string) => (
+    <option key={val} value={val} />
+  ))}
+</datalist>
             <input
               placeholder="Name / Description"
               value={cashDesc}
-              onChange={(e) = list="cash-desc-suggestions" list="cash-desc-suggestions"> setCashDesc(e.target.value)}
-            />
+              onChange={(e) => setCashDesc(e.target.value)} list="cash-desc-suggestions"/>
+<datalist id="cash-desc-suggestions">
+  {Array.from(new Set(
+    [...(receives || []), ...(payments || [])]
+      .flatMap((r: any) => [r.customer_name, r.name, r.description])
+      .filter(Boolean)
+  )).slice(0, 100).map((val: string) => (
+    <option key={val} value={val} />
+  ))}
+</datalist>
           </div>
 
           <DenominationGrid notes={cashNotes} onChange={setCashNotes} disabled={!isWritable} />
@@ -1421,8 +1437,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
             <input
               placeholder="Name / Description"
               value={taskDesc}
-              onChange={(e) = list="cash-desc-suggestions" list="cash-desc-suggestions"> setTaskDesc(e.target.value)}
-            />
+              onChange={(e) => setTaskDesc(e.target.value)} list="cash-desc-suggestions"/>
           </div>
 
           {selectedServiceTab === 'Clearing Cheque' && (
@@ -1793,8 +1808,7 @@ export const AllPages: React.FC<AllPagesProps> = ({
             <input
               placeholder="Name / Description"
               value={pnlDesc}
-              onChange={(e) = list="cash-desc-suggestions" list="cash-desc-suggestions"> setPnlDesc(e.target.value)}
-            />
+              onChange={(e) => setPnlDesc(e.target.value)} list="cash-desc-suggestions"/>
             <button
               type="button"
               disabled={!isWritable}
