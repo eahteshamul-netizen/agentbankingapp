@@ -1113,14 +1113,14 @@ export const AllPages: React.FC<AllPagesProps> = ({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginBottom: 12 }}>
             <input
-              placeholder="Customer Ref / Account"
+              placeholder="Customer Ref / Mobile Number"
               value={customerRef}
-              onChange={(e) => setCustomerRef(e.target.value)}
+              onChange={(e) = list="cash-ref-suggestions"> setCustomerRef(e.target.value)}
             />
             <input
-              placeholder="Description"
+              placeholder="Name / Description"
               value={cashDesc}
-              onChange={(e) => setCashDesc(e.target.value)}
+              onChange={(e) = list="cash-desc-suggestions"> setCashDesc(e.target.value)}
             />
           </div>
 
@@ -1419,9 +1419,9 @@ export const AllPages: React.FC<AllPagesProps> = ({
               onChange={(e) => setMobileNumber(e.target.value)}
             />
             <input
-              placeholder="Description"
+              placeholder="Name / Description"
               value={taskDesc}
-              onChange={(e) => setTaskDesc(e.target.value)}
+              onChange={(e) = list="cash-desc-suggestions"> setTaskDesc(e.target.value)}
             />
           </div>
 
@@ -1791,9 +1791,9 @@ export const AllPages: React.FC<AllPagesProps> = ({
               onChange={(e) => setPnlAmount(e.target.value)}
             />
             <input
-              placeholder="Description"
+              placeholder="Name / Description"
               value={pnlDesc}
-              onChange={(e) => setPnlDesc(e.target.value)}
+              onChange={(e) = list="cash-desc-suggestions"> setPnlDesc(e.target.value)}
             />
             <button
               type="button"
